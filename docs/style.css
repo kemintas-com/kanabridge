@@ -466,7 +466,8 @@ footer {
   }
 }
 @media (max-width: 360px) {
-  header, nav {
+  header,
+  nav {
     gap: 6px;
     white-space: nowrap;
   }
@@ -478,7 +479,8 @@ footer {
     width: 28px;
     height: 28px;
   }
-  nav, nav button {
+  nav,
+  nav button {
     font-size: 12px;
   }
   nav button {
@@ -487,4 +489,57 @@ footer {
   footer {
     flex-wrap: wrap;
   }
+}
+
+#modes {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+#modes legend {
+  font-weight: 650;
+  padding: 0 0 8px;
+}
+#modes div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 13px;
+  padding: 4px;
+  background: #edf1ff;
+}
+#modes label {
+  position: relative;
+  cursor: pointer;
+}
+#modes input {
+  position: absolute;
+  opacity: 0;
+}
+#modes span {
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  padding: 10px 0;
+  border-radius: 10px;
+}
+#modes input:checked + span {
+  background: var(--blue);
+  color: white;
+}
+#modes input:focus-visible + span {
+  outline: 3px solid #7997ff;
+  outline-offset: 2px;
+}
+#modeHelp {
+  font-size: 14px;
+  margin: 10px 0;
+}
+#choices button,
+#selected,
+#committed,
+#reading,
+#preedit {
+  white-space: pre-wrap;
 }

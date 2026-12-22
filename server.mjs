@@ -35,10 +35,10 @@ const server = createServer(async (req, res) => {
     if (
       !body ||
       typeof body !== "object" ||
-      Object.keys(body).some((k) => !["input", "limit"].includes(k))
+      Object.keys(body).some((k) => !["input", "limit", "mode"].includes(k))
     )
       throw new RangeError();
-    send(200, engine.convert(body.input, body.limit));
+    send(200, engine.convert(body.input, body.limit, body.mode));
   } catch {
     send(400, { error: "invalid_request" });
   }

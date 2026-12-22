@@ -1,7 +1,7 @@
 WASM_CC ?= clang
 CFLAGS = -std=c11 -O3 -Wall -Wextra -Werror
 CORE = src/kanabridge.c src/layout.h src/kanabridge.h
-EXPORTS = kb_input kb_data kb_size kb_init kb_convert kb_result kb_clear
+EXPORTS = kb_input kb_data kb_size kb_init kb_convert kb_convert_mode kb_result kb_clear
 
 .PHONY: native wasm check dictionary
 native: build/example

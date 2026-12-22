@@ -13,6 +13,8 @@ export async function createKanaBridge({
   const {
     instance: { exports: kb },
   } = await WebAssembly.instantiate(await code.arrayBuffer());
+  if (typeof kb.kb_convert_mode !== "function")
+    throw new Error("WASM version mismatch");
   const memory = new Uint8Array(kb.memory.buffer);
   const buffer = memory.subarray(kb.kb_data(), kb.kb_data() + kb.kb_size());
   // Stream directly into linear memory to avoid a second decompressed copy.
@@ -29,16 +31,19 @@ export async function createKanaBridge({
   if (used !== buffer.length || kb.kb_init() !== 0)
     throw new Error("Dictionary mismatch");
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const inputBuffer = memory.subarray(kb.kb_input(), kb.kb_input() + 96);
   function result(i) {
     const start = kb.kb_result(i);
     return decoder.decode(memory.subarray(start, memory.indexOf(0, start)));
   }
-  function convert(input, limit = 5) {
+  function convert(input, limit = 5, mode = "strict") {
     if (
       typeof input !== "string" ||
       input.length > 96 ||
+      // TextEncoder silently replaces unpaired surrogates.
+      /[\uD800-\uDFFF]/u.test(input) ||
+      !["strict", "preserve", "romaji"].includes(mode) ||
       !Number.isInteger(limit) ||
       limit < 1 ||
       limit > 10
@@ -48,7 +53,12 @@ export async function createKanaBridge({
     if (bytes.length > 96) throw new RangeError("Input too long");
     try {
       inputBuffer.set(bytes);
-      const count = kb.kb_convert(kb.kb_input(), bytes.length, limit);
+      const count = kb.kb_convert_mode(
+        kb.kb_input(),
+        bytes.length,
+        limit,
+        mode === "strict" ? 0 : mode === "preserve" ? 1 : 2,
+      );
       if (count < 0) throw new RangeError("Invalid reading");
       return {
         reading: result(0),

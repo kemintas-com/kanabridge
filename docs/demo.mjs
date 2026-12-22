@@ -7,7 +7,14 @@ const messages = {
     intro: "Interactive playground",
     title: "One sound, many meanings.",
     lead: "Type Japanese with Latin letters. Pick the kanji that fits what you mean.",
-    input: "Romaji or hiragana",
+    mode: "How should letters work?",
+    romaji: "Type romaji",
+    preserve: "Keep letters",
+    romajiHelp:
+      "No Japanese keyboard? Type 1kairobi- for 1階ロビー (first-floor lobby). Lowercase letters become Japanese. Capitals stay as typed. Use - after a vowel to stretch the sound.",
+    preserveHelp:
+      "Already have Japanese input? Convert only hiragana. Keep codes like lab-A exactly as typed, including hyphens. Try lab-Aとう for building A.",
+    input: "Input",
     clear: "Clear",
     try: "Try",
     preedit: "Composing",
@@ -26,7 +33,7 @@ const messages = {
       "Keep the current composition separate from the document. Let an active system IME finish before handling keys.",
     convert: "Ask KanaBridge",
     convertText:
-      "Load the module, WASM and dictionary together once. Call convert as the reading changes. No server is needed.",
+      "Load WASM and the dictionary once. Pass romaji for lowercase typing or preserve for codes. Omit the mode for readings without labels or punctuation.",
     control: "Let the user decide",
     controlText:
       "Render the choices yourself. On Enter insert the selection. On Escape restore the reading. This page shows one composition at a time.",
@@ -39,7 +46,7 @@ const messages = {
       "Cross a 橋, eat with 箸, or sit at the 端 of a table. All three sound like hashi (はし). Select one, then commit.",
     help: "Choose a candidate, then commit. Use ↑ and ↓ to browse, Enter to commit and Esc to return to the reading.",
     invalid:
-      "Complete the syllable or check your input. Use romaji or hiragana, up to 32 kana.",
+      "Finish the syllable or use Keep letters for codes. Limit input to 96 UTF-8 bytes and 32 kana.",
     start: "Type a word or pick an example.",
     done: "Committed",
     choice: "Select a candidate or commit the reading.",
@@ -49,7 +56,14 @@ const messages = {
     intro: "変換デモ",
     title: "ひとつの読み、いくつもの意味。",
     lead: "ローマ字かひらがなで入力し、伝えたい意味に合う漢字を選んでください。",
-    input: "ローマ字・ひらがな",
+    mode: "英字の扱い",
+    romaji: "ローマ字入力",
+    preserve: "英字を保持",
+    romajiHelp:
+      "小文字のローマ字を変換し、大文字は残します。母音直後の「-」は長音です。1kairobi-で「1階ロビー」を試せます。",
+    preserveHelp:
+      "ひらがなだけを変換し、英字の大小やハイフンを残します。lab-Aとうで「lab-A棟」を試せます。",
+    input: "入力",
     clear: "クリア",
     try: "例",
     preedit: "未確定",
@@ -68,7 +82,7 @@ const messages = {
       "未確定文字列と本文を分けて管理します。既存のIMEが変換中の場合は、そのキー操作を優先します。",
     convert: "変換を呼び出す",
     convertText:
-      "モジュール、WASM、辞書を一度読み込み、読みが変わるたびにconvertを呼び出します。サーバーは不要です。",
+      "WASMと辞書を一度読み込み、小文字を変換するならromaji、英字を残すならpreserveを渡します。読みだけの場合はモードを省略できます。",
     control: "選択と確定を管理する",
     controlText:
       "候補の表示は呼び出し側が担当します。Enterで本文に挿入、Escで読みに戻します。デモは一度に一つの変換を扱います。",
@@ -81,7 +95,7 @@ const messages = {
       "「橋」を渡る、「箸」で食べる、机の「端」に座る。同じ「はし」でも、意味に合わせて漢字を選びます。",
     help: "候補を選んで確定します。↑↓で候補移動、Enterで確定、Escで読みに戻せます。",
     invalid:
-      "ローマ字を最後まで入力するか、入力を確認してください。ひらがなで32文字までです。",
+      "ローマ字を最後まで入力するか、コードなら英字を保持してください。UTF-8で96バイト、読みは合計32かなまでです。",
     start: "自由に入力するか、例を選んでください。",
     done: "確定済み",
     choice: "候補を選ぶか、読みのまま確定できます。",
@@ -89,6 +103,9 @@ const messages = {
 };
 // Glosses explain examples only. The engine supplies every candidate.
 const meanings = {
+  "1かいろびー": { "1階ロビー": "first-floor lobby" },
+  だい1かい: { 第1回: "first session", 第1階: "first floor" },
+  "lab-Aとう": { "lab-A棟": "lab, building A" },
   はし: { 橋: "bridge", 箸: "chopsticks", 端: "edge" },
   かいぎしつ: { 会議室: "meeting room" },
   あめ: { 雨: "rain", 飴: "candy" },
@@ -101,10 +118,23 @@ let lang = "en",
   selected = -1,
   committed = "";
 const input = $("input");
+const mode = () => document.querySelector('input[name="mode"]:checked').value;
+const examples = {
+  romaji: ["hashi", "1kairobi-", "dai1kai", "kaigishitsu", "B1chuushajou"],
+  preserve: [
+    "はし",
+    "1かいろびー",
+    "だい1かい",
+    "lab-Aとう",
+    "２０２６ねん12がつ",
+  ],
+};
 const t = (key) => messages[lang][key];
 
 function render() {
   const result = response?.candidates[selected] ?? response?.reading ?? "";
+  $("modeHelp").textContent = t(mode() + "Help");
+  input.placeholder = examples[mode()][1];
   $("status").textContent = t(status);
   $("status").className = status;
   $("reading").textContent =
@@ -138,6 +168,8 @@ function render() {
         JSON.stringify(input.value) +
         ", " +
         $("limit").value +
+        ", " +
+        JSON.stringify(mode()) +
         ")"
       : "—";
   $("response").textContent = response
@@ -151,8 +183,10 @@ function render() {
       ? "RangeError"
       : "—";
   $("choices").setAttribute("aria-label", t("candidates"));
-  for (const button of document.querySelectorAll("#examples button"))
+  document.querySelectorAll("#examples button").forEach((button, i) => {
+    button.textContent = examples[mode()][i];
     button.setAttribute("aria-pressed", button.textContent === input.value);
+  });
   for (const [i, button] of [...$("choices").children].entries())
     button.setAttribute("aria-pressed", i === selected);
 }
@@ -186,7 +220,7 @@ function update() {
   committed = "";
   if (kb && input.value) {
     try {
-      response = kb.convert(input.value, Number($("limit").value));
+      response = kb.convert(input.value, Number($("limit").value), mode());
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
     }
@@ -228,6 +262,7 @@ $("examples").onclick = (e) => {
     update();
   }
 };
+$("modes").onchange = update;
 $("limit").onchange = update;
 input.oninput = (e) => {
   if (!e.isComposing) update();

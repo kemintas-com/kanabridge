@@ -1,0 +1,55 @@
+// Shared across the native example, browser module and HTTP service.
+// Each row specifies the expected reading, first choice and any alternatives.
+export const mixed = [
+  ["1かいろびー", "preserve", "1かいろびー", "1階ロビー"],
+  ["1kairobi-", "romaji", "1かいろびー", "1階ロビー"],
+  ["1かい", "preserve", "1かい", "1階", "1回"],
+  ["だい1かい", "preserve", "だい1かい", "第1回", "第1階"],
+  ["第２３kai", "romaji", "第２３かい", "第２３回", "第２３階"],
+  ["１２かい", "preserve", "１２かい", "１２階", "１２回"],
+  ["Aとう", "preserve", "Aとう", "A棟"],
+  ["Cとう", "preserve", "Cとう", "C棟"],
+  ["B1ちゅうしゃじょう", "preserve", "B1ちゅうしゃじょう", "B1駐車場"],
+  ["えりあ-A", "preserve", "えりあ-A", "エリア-A"],
+  ["かいぎしつ（ひがし）", "preserve", "かいぎしつ（ひがし）", "会議室（東）"],
+  ["２０２６ねん12がつ", "preserve", "２０２６ねん12がつ", "２０２６年12月"],
+  [
+    " A--　　はし / かいぎしつ ",
+    "preserve",
+    " A--　　はし / かいぎしつ ",
+    " A--　　橋 / 会議室 ",
+  ],
+  ["AB-2ko-hi-!", "romaji", "AB-2こーひー!", "AB-2コーヒー!"],
+  ["B2-shin'you", "romaji", "B2-しんよう", "B2-信用"],
+  ["aB-cd/かいぎしつ", "preserve", "aB-cd/かいぎしつ", "aB-cd/会議室"],
+];
+
+export const fixed = [
+  "A棟-2F",
+  "hashi",
+  "1kairobi-",
+  "ロビー",
+  "０ !!　 ",
+  " ",
+  "🌉",
+  "\ufeffA",
+  "X".repeat(96),
+  "棟".repeat(32),
+];
+export const invalid = [
+  ["", "preserve"],
+  ["a".repeat(97), "preserve"],
+  ["a".repeat(17) + "1" + "a".repeat(16), "romaji"],
+  ["1k", "romaji"],
+  ["Aky-", "romaji"],
+  ["1\n", "preserve"],
+  ["\u0085", "romaji"],
+  ["1", ""],
+  ["1", "unknown"],
+  ["1", null],
+  ["1", 1],
+  ["1", ["preserve"]],
+  ["\ud800", "preserve"],
+  ["\udfff", "romaji"],
+  ["1かい", "strict"],
+];

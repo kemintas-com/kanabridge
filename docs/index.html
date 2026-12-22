@@ -79,8 +79,26 @@
       </section>
       <div class="workspace">
         <section class="panel editor">
+          <fieldset id="modes">
+            <legend data-key="mode">How should letters work?</legend>
+            <div>
+              <label
+                ><input type="radio" name="mode" value="romaji" checked /><span
+                  data-key="romaji"
+                  >Type romaji</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="mode" value="preserve" /><span
+                  data-key="preserve"
+                  >Keep letters</span
+                ></label
+              >
+            </div>
+          </fieldset>
+          <p id="modeHelp" aria-live="polite"></p>
           <div class="row">
-            <label for="input" data-key="input">Romaji or hiragana</label
+            <label for="input" data-key="input">Input</label
             ><button id="clear" data-key="clear">Clear</button>
           </div>
           <input
@@ -91,13 +109,15 @@
             spellcheck="false"
             autocorrect="off"
             autocapitalize="off"
-            maxlength="97"
-            aria-describedby="hint"
+            aria-describedby="modeHelp hint"
           />
           <div id="examples">
-            <span data-key="try">Try</span> <button>hashi</button
-            ><button>kaigishitsu</button><button>ame</button
-            ><button>nihongo</button>
+            <span data-key="try">Try</span>
+            <button>hashi</button>
+            <button>1kairobi-</button>
+            <button>dai1kai</button>
+            <button>kaigishitsu</button>
+            <button>B1chuushajou</button>
           </div>
           <div class="row">
             <small data-key="preedit">Composing</small>
@@ -174,7 +194,9 @@ import { createKanaBridge } from "./kanabridge.mjs";
 
 const kb = await createKanaBridge();
 const { reading, candidates } = kb.convert("hashi", 3);
-// "はし" → ["橋", "箸", "端"]</pre
+// "はし" → ["橋", "箸", "端"]
+kb.convert("1kairobi-", 1, "romaji");    // 1階ロビー
+kb.convert("lab-Aとう", 1, "preserve"); // lab-A棟</pre
         >
         <a
           href="https://github.com/kemintas-com/kanabridge#readme"
