@@ -11,6 +11,11 @@ int kb_init(void);
 /* UTF-8 bytes without terminator. Returns candidate count or -1 on error.
  * Index 0 is the reading. Indices 1..count are candidate strings. */
 int kb_convert(const char *input, unsigned length, unsigned limit);
+/* STRICT is the original kb_convert behavior. PRESERVE converts hiragana
+ * only. ROMAJI also converts lowercase ASCII syllables. Both mixed modes
+ * copy literal text into the reading and every candidate. */
+enum { KB_STRICT, KB_PRESERVE, KB_ROMAJI };
+int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned mode);
 const char *kb_result(unsigned index);
 void kb_clear(void);
 #endif

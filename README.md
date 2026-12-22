@@ -1,6 +1,6 @@
 # KanaBridge
 
-[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.1.0)
+[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.2.0)
 
 Type `hashi` without a Japanese keyboard. The reading `はし` can mean `橋` (bridge), `箸` (chopsticks) or `端` (edge). KanaBridge returns ranked spellings. Your editor decides which one to insert.
 
@@ -17,7 +17,7 @@ Download the release archive or clone the tag. Serve `docs/` as static files ove
 リリースのアーカイブを展開するか、タグを指定して取得します。`docs/`をHTTP配信し、Pythonが表示するアドレスを開きます。自分のアプリには同じフォルダーから`kanabridge.mjs`、`kanabridge.wasm`、`lexicon.bin`と両ライセンスをまとめてコピーします。モジュールはJavaScriptとして、辞書はバイナリのまま配信します。WebAssemblyとDecompressionStreamに対応するブラウザを使用してください。
 
 ```sh
-git clone --branch v0.1.0 https://github.com/kemintas-com/kanabridge.git
+git clone --branch v0.2.0 https://github.com/kemintas-com/kanabridge.git
 cd kanabridge
 python3 -m http.server --bind localhost --directory docs 8000
 ```
@@ -31,14 +31,52 @@ kb.convert("kaigishitsu", 1); // { reading: "かいぎしつ", candidates: ["会
 kb.convert("かいぎしつ", 1);   // same result
 ```
 
+### Mixed labels / 混在入力
+
+#### English
+
+Choose how to handle Latin letters before converting a short label. Try switching modes with the same input in the playground. It starts in **Type romaji** so you can type without a Japanese keyboard.
+
+- **Keep letters** (`preserve`) converts hiragana. Use it when your editor already produces kana or when letters are codes. Both cases and every ASCII hyphen stay intact.
+- **Type romaji** (`romaji`) converts hiragana and lowercase ASCII romaji. Uppercase IDs stay intact. A hyphen immediately after a romaji vowel (`a i u e o`) lengthens the sound. Elsewhere it stays literal. Use `n'` to separate a syllabic n from a vowel.
+- **Default API** (`strict`, or omit the mode) accepts readings only, with case-insensitive romaji as before. The two mixed modes are opt-in additions in v0.2.0.
+
+Both mixed modes retain digits of either width, spaces, punctuation, kanji and katakana in the reading and every candidate. The mark `ー` can continue a reading. Literal-only input returns one unchanged candidate. A number favors counters, while an ordinal prefix such as `第` can change their order. Check the alternatives before committing.
+
+#### 日本語
+
+短い名称を変換するときは、英字の扱いを選びます。デモでは同じ入力のまま切り替えて比較できます。日本語キーボードがなくても試せるように、デモの初期選択は「ローマ字入力」です。
+
+- **英字を保持**（`preserve`）はひらがなだけを変換します。既存のキーボードでかなを入力するときや、小文字のコードを残すときに選びます。英字の大小と半角ハイフンをそのまま残します。
+- **ローマ字入力**（`romaji`）はひらがなと半角小文字のローマ字を変換し、大文字の識別子は残します。半角ハイフンはローマ字の母音（`a i u e o`）直後だけ長音にし、それ以外では残します。母音の前の「ん」は`n'`で区切れます。
+- **API既定**（`strict`または省略）は従来どおり読みだけを受け取り、ローマ字の大小を区別しません。v0.2.0で追加した混在入力は明示指定で有効になります。
+
+混在入力では、半角・全角の数字や空白、記号、漢字、カタカナを読みと各候補に残します。「ー」は読みの続きにも使えます。固定文字だけなら原文1件を返します。数字の直後は助数詞を優先し、「第」などの接頭語で順位が変わります。確定前に別候補も確認できます。
+
+```js
+kb.convert("1kairobi-", 1, "romaji");    // { reading: "1かいろびー", candidates: ["1階ロビー"] }
+kb.convert("1kairobi-", 1, "preserve"); // { reading: "1kairobi-", candidates: ["1kairobi-"] }
+kb.convert("1かいろびー", 1, "preserve"); // { reading: "1かいろびー", candidates: ["1階ロビー"] }
+kb.convert("lab-Aとう", 1, "preserve"); // { reading: "lab-Aとう", candidates: ["lab-A棟"] }
+```
+
+| Input / 入力 | Mode / モード | Top choices / 上位候補 |
+| --- | --- | --- |
+| `1かい` | preserve | 1階, 1回 |
+| `だい1かい` | preserve | 第1回, 第1階 |
+| `B1chuushajou` | romaji | B1駐車場 |
+| `えりあ-A` | preserve | エリア-A |
+| `かいぎしつ（ひがし）` | preserve | 会議室（東） |
+| `２０２６ねん12がつ` | preserve | ２０２６年12月 |
+
 ### Integration guide / 組み込み手順
 
 1. **Editor** — Keep the uncommitted input separate from the document. Respect active IME composition events. Instantiate the engine once. Catch load failures separately from incomplete syllables.
-2. **Engine** — Call `kb.convert(input, limit)` on edits. It is synchronous after loading. Pass a nonempty string of hiragana or common ASCII romaji, up to 32 kana and 96 UTF-8 bytes. The integer limit is 1–10 and defaults to 5. A trailing incomplete syllable, unsupported character or bad limit raises `RangeError`. Keep the user's input editable.
+2. **Engine** — Call `kb.convert(input, limit, mode)` on edits. It is synchronous after loading. Pass a nonempty string up to 96 UTF-8 bytes, with up to 32 kana across all readings combined. Literal text counts toward the byte limit only. The integer limit is 1–10 and defaults to 5. Incomplete syllables, malformed Unicode, control characters, exceeded limits and invalid arguments raise `RangeError`. Keep the user's input editable.
 3. **UI** — Show `reading` and up to `limit` distinct `candidates` as text. Preview the highlighted candidate. Insert it into the original selection only on confirmation. Escape restores the reading. The [reference UI](docs/demo.mjs) shows one edit at a time, including undo after confirmation. English glosses are annotations for examples only.
 
 1. **入力側**で本文と未確定文字列を分け、既存IMEの変換中はキー操作を奪いません。初期化は一度だけ行い、読込失敗と入力途中を区別します。
-2. **変換側**の`kb.convert(input, limit)`は初期化後に同期で呼べます。ひらがな・一般的な半角ローマ字を1文字以上、読み32文字かつUTF-8で96バイト以内で渡します。件数は1～10の整数で既定は5です。未完成の音節、非対応文字、範囲外の件数は`RangeError`になります。入力は編集可能なまま残します。
+2. **変換側**の`kb.convert(input, limit, mode)`は初期化後に同期で呼べます。入力は1文字以上、固定文字を含めてUTF-8で96バイト以内、読みは全区間の合計で32かな以内です。件数は1～10の整数で既定は5です。未完成の音節、不正なUnicode、制御文字、上限超過、無効な指定は`RangeError`になります。入力は編集可能なまま残します。
 3. **表示側**で`reading`と上限以内の重複しない`candidates`をテキストとして描画します。選択中はプレビューし、確定時に選択範囲へ挿入します。Escで読みに戻します。[参考UI](docs/demo.mjs)では1回分の確定を取り消せます。英訳は例題用です。
 
 | Input / 入力 | Reading / 読み | Candidate / 候補 |
@@ -49,18 +87,23 @@ kb.convert("かいぎしつ", 1);   // same result
 
 ## Native C / ネイティブC
 
-Use a C11 compiler with 32-bit unsigned integers, Make, ar and gzip. Link `build/libkanabridge.a` and include [kanabridge.h](src/kanabridge.h). Load the trusted, decompressed dictionary once as in [native.c](examples/native.c). Serialize calls to this single instance, allow at least 512 KiB of stack and copy results before the next conversion. Negative return values indicate errors.
+Use a C11 compiler with 32-bit unsigned integers, Make, ar and gzip. Link `build/libkanabridge.a` and include [kanabridge.h](src/kanabridge.h). Load the trusted, decompressed dictionary once as in [native.c](examples/native.c). Serialize calls to this single instance, allow at least 512 KiB of stack and copy results before the next conversion. Use `kb_convert_mode` for mixed input. Both calls return the candidate count or −1 on error.
 
-32ビットの符号なし整数型（unsigned int）を持つC11コンパイラー、Make、ar、gzipを使います。`build/libkanabridge.a`をリンクし、[ヘッダー](src/kanabridge.h)を読み込みます。[実装例](examples/native.c)に従い、同梱の辞書を展開して一度だけ読み込んでください。単一インスタンスへの呼び出しは直列化し、スタックは512KiB以上確保します。次の変換前に結果をコピーしてください。負の戻り値はエラーです。
+32ビットの符号なし整数型（unsigned int）を持つC11コンパイラー、Make、ar、gzipを使います。`build/libkanabridge.a`をリンクし、[ヘッダー](src/kanabridge.h)を読み込みます。[実装例](examples/native.c)に従い、同梱の辞書を展開して一度だけ読み込んでください。単一インスタンスへの呼び出しは直列化し、スタックは512KiB以上確保します。次の変換前に結果をコピーしてください。混在入力には`kb_convert_mode`を使います。どちらも候補数を返し、エラー時は−1を返します。
 
 ```sh
 make native
 build/example kaigishitsu 1
 build/example "かいぎしつ" 1
+build/example "1かいろびー" 5 preserve
+build/example "1kairobi-" 5 romaji
 ```
 
 ```c
-int count = kb_convert("hashi", 5, 3);  // byte length, candidate limit
+// kb_convert("hashi", 5, 3) still uses KB_STRICT.
+const char label[] = "1かいろびー";
+int count = kb_convert_mode(label, sizeof label - 1, 5, KB_PRESERVE);
+// For lowercase romaji, use KB_ROMAJI instead.
 if (count > 0) {
     const char *reading = kb_result(0);
     const char *first = kb_result(1);
@@ -71,9 +114,9 @@ kb_clear();
 
 ## Self-hosted REST / セルフホストREST
 
-The container uses the same JS module, WASM and dictionary. Bind locally for development. The service has no authentication or TLS. Keep it on a trusted network. POST JSON to `/convert` with `input` and optional `limit`. Invalid requests return 400, bodies over 2048 bytes return 413 and unsupported media types return 415.
+The container uses the same JS module, WASM and dictionary. Bind locally for development. The service has no authentication or TLS. Keep it on a trusted network. POST JSON to `/convert` with `input` and optional `limit` and `mode`. Invalid requests return 400, bodies over 2048 bytes return 413 and unsupported media types return 415.
 
-コンテナも同じJSモジュール、WASM、辞書を使います。開発時はローカルに限定してください。認証とTLSは含みません。信頼できるネットワーク内で使います。`/convert`へ必須の`input`と任意の`limit`をJSONでPOSTします。入力不正は400、本文が2048バイト超なら413、非対応のメディア形式は415です。
+コンテナも同じJSモジュール、WASM、辞書を使います。開発時はローカルに限定してください。認証とTLSは含みません。信頼できるネットワーク内で使います。`/convert`へ必須の`input`と任意の`limit`、`mode`をJSONでPOSTします。入力不正は400、本文が2048バイト超なら413、非対応のメディア形式は415です。
 
 ```sh
 docker build -t kanabridge .
@@ -81,11 +124,11 @@ docker build -t kanabridge .
 loopback=$(python3 -c 'import socket; print(socket.gethostbyname("localhost"))')
 docker run --rm --read-only -p "$loopback:8080:8080" kanabridge
 # In a second terminal / 別の端末で実行
-curl -H 'Content-Type: application/json' -d '{"input":"かいぎしつ","limit":1}' http://localhost:8080/convert
+curl -H 'Content-Type: application/json' -d '{"input":"1kairobi-","limit":1,"mode":"romaji"}' http://localhost:8080/convert
 ```
 
 ```json
-{"reading":"かいぎしつ","candidates":["会議室"]}
+{"reading":"1かいろびー","candidates":["1階ロビー"]}
 ```
 
 ## Scope and privacy / 対応範囲とプライバシー
@@ -94,13 +137,13 @@ curl -H 'Content-Type: application/json' -d '{"input":"かいぎしつ","limit":
 
 The browser downloads the dictionary (7.85 MiB) and WASM once per initialization. Linear memory is about 24 MiB per instance, excluding the browser and decompressor. After loading, the open page works offline. A fresh offline launch needs a local copy. The demo never sends input. REST sends input to your host. The engine and server keep no learning history or input logs. Check proxy logging separately.
 
-This is a compact converter for short readings. It supports common Hepburn and Japanese keyboard spellings, doubled consonants, `n'` before vowels and `-` for long vowels. Use ordinary hiragana without punctuation. Rare words and names may be missing. Ranked phrases use a bounded beam search over word costs and adjacent part-of-speech costs. Results differ from the full Mozc IME. The caller can always keep the original reading.
+This is a compact converter for short readings. It supports common Hepburn and Japanese keyboard spellings, doubled consonants, `n'` before vowels and `-` for long vowels. Use a mixed mode for punctuation and codes. Rare words and names may be missing. Ranked phrases use a bounded beam search over word costs and adjacent part-of-speech costs. Results differ from the full Mozc IME. The caller can always keep the original reading.
 
 ### 日本語
 
 ブラウザは初期化ごとに辞書（7.85MiB）とWASMを読み込みます。線形メモリは1インスタンス約24MiBで、ブラウザと展開処理は別です。読み込み済みのページはオフラインで使えます。通信なしで新規起動するにはローカルコピーが必要です。デモは入力を送信しません。RESTは自分のホストに入力を送ります。エンジンとサーバーは学習履歴や入力ログを保存しません。プロキシのログ設定は別途確認してください。
 
-短い読み向けの変換器です。一般的なヘボン式と訓令式の入力、子音の重複、母音前の`n'`、長音の`-`に対応します。句読点を含まないひらがなを使用してください。低頻度語や固有名詞には未収録語があります。単語コストと品詞の接続コストを使い、探索幅を制限して複数語の候補を求めます。Mozc本体とは順位や語彙が異なります。元の読みもそのまま使えます。
+短い読み向けの変換器です。一般的なヘボン式と訓令式の入力、子音の重複、母音前の`n'`、長音の`-`に対応します。句読点やコードを含む場合は混在入力を使います。低頻度語や固有名詞には未収録語があります。単語コストと品詞の接続コストを使い、探索幅を制限して複数語の候補を求めます。Mozc本体とは順位や語彙が異なります。元の読みもそのまま使えます。
 
 ## Build and test / ビルドと試験
 
@@ -115,7 +158,7 @@ npm run check
 npm install --no-save --package-lock=false playwright@1.63.0
 npx playwright install chromium
 node test/browser.mjs
-docker run -i --rm --network none --read-only kanabridge sh -ec 'node server.mjs & sleep 2; node --input-type=module' < test/docker.mjs
+cat test/mixed.mjs test/docker.mjs | docker run -i --rm --network none --read-only kanabridge sh -ec 'node server.mjs & sleep 2; node --input-type=module'
 # Rebuild / 再生成
 make dictionary
 make -B wasm WASM_CC=clang-18

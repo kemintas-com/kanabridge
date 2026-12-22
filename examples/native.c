@@ -19,7 +19,14 @@ int main(int argc, char **argv) {
         if (*end || number < 1 || number > 10) return 2;
         limit = (unsigned)number;
     }
-    int count = kb_convert(input, strlen(input), limit);
+    unsigned mode = KB_STRICT;
+    if (argc > 4) return 2;
+    if (argc == 4) {
+        if (!strcmp(argv[3], "preserve")) mode = KB_PRESERVE;
+        else if (!strcmp(argv[3], "romaji")) mode = KB_ROMAJI;
+        else if (strcmp(argv[3], "strict")) return 2;
+    }
+    int count = kb_convert_mode(input, strlen(input), limit, mode);
     if (count < 0) return 2;
     for (int i = 0; i <= count; i++) puts(kb_result(i));
     kb_clear();

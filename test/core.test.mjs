@@ -1,3 +1,4 @@
+import { mixed, fixed, invalid } from "./mixed.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -104,7 +105,18 @@ test("REST returns the same candidates without logging requests", async (t) => {
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), kb.convert(input, limit));
   }
+  for (const [input, mode] of mixed) {
+    for (const limit of [1, undefined, 10]) {
+      const res = await post(JSON.stringify({ input, mode, limit }));
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), kb.convert(input, limit, mode));
+    }
+  }
+  for (const [input, mode] of invalid)
+    assert.equal((await post(JSON.stringify({ input, mode }))).status, 400);
   for (const body of [
+    Buffer.from([0xff]),
+    '{"input":"a","extra":1}',
     "{",
     "{}",
     "null",
@@ -115,4 +127,65 @@ test("REST returns the same candidates without logging requests", async (t) => {
     assert.equal((await post(body)).status, 400);
   assert.equal((await post("a".repeat(2049))).status, 413);
   assert.equal(log, "");
+});
+
+test("mixed labels retain literals and match native in order", () => {
+  for (const [input, mode, reading, first, ...others] of mixed) {
+    const result = kb.convert(input, undefined, mode);
+    assert.equal(result.reading, reading);
+    assert.equal(result.candidates[0], first, input);
+    for (const alt of others)
+      assert.ok(result.candidates.includes(alt), result.candidates.join(", "));
+    assert.ok(result.candidates.length <= 5);
+    assert.equal(new Set(result.candidates).size, result.candidates.length);
+    for (const limit of [1, 5, 10]) {
+      const current = kb.convert(input, limit, mode);
+      const native = spawnSync("build/example", [input, String(limit), mode], {
+        encoding: "utf8",
+      });
+      assert.equal(native.status, 0);
+      assert.deepEqual(native.stdout.slice(0, -1).split("\n"), [
+        reading,
+        ...current.candidates,
+      ]);
+      assert.deepEqual(
+        current.candidates.slice(0, 5),
+        result.candidates.slice(0, limit),
+      );
+    }
+  }
+});
+
+test("mixed boundaries, fixed-only labels and recovery", () => {
+  for (const input of fixed)
+    assert.deepEqual(kb.convert(input, 10, "preserve"), {
+      reading: input,
+      candidates: [input],
+    });
+  for (const [input, mode] of invalid)
+    assert.throws(() => kb.convert(input, 5, mode), RangeError);
+  assert.equal(
+    kb.convert("a".repeat(32) + "X".repeat(64), 10, "romaji").reading,
+    "あ".repeat(32) + "X".repeat(64),
+  );
+  assert.equal(kb.convert("かい-A", 1, "romaji").reading, "かい-A");
+  assert.equal(kb.convert("kai--A", 1, "romaji").reading, "かいー-A");
+  assert.deepEqual(kb.convert("hashi", 3).candidates, ["橋", "箸", "端"]);
+});
+
+test("literal separators survive across the entire beam", () => {
+  const label = "aXX".repeat(32);
+  const result = kb.convert(label, 10, "romaji");
+  assert.equal(result.reading, "あXX".repeat(32));
+  assert.equal(result.candidates.length, 10);
+  assert.equal(new Set(result.candidates).size, 10);
+  for (const word of result.candidates) {
+    assert.equal(word.split("XX").length, 33);
+    assert.ok(word.endsWith("XX"));
+  }
+  assert.throws(() => kb.convert("Xあ1k", 10, "romaji"), RangeError);
+  assert.deepEqual(kb.convert("X", 5, "romaji"), {
+    reading: "X",
+    candidates: ["X"],
+  });
 });

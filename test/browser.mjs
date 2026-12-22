@@ -109,6 +109,45 @@ async function check(type, width, height) {
     );
     await page.fill("#input", "<invalid>");
     assert.equal(await text("response"), "RangeError");
+    await page.click("#language");
+    const choose = (mode) => page.click(`#modes input[value="${mode}"] + span`);
+    await page.selectOption("#limit", "5");
+    await page.fill("#input", "1kairobi-");
+    assert.equal(await text("preedit"), "1階ロビー");
+    assert.equal(await text("call"), 'kb.convert("1kairobi-", 5, "romaji")');
+    await choose("preserve");
+    assert.equal(await text("preedit"), "1kairobi-");
+    assert.equal(await text("call"), 'kb.convert("1kairobi-", 5, "preserve")');
+    await page.click("#examples button:text-is('lab-Aとう')");
+    assert.equal(await text("preedit"), "lab-A棟");
+    await page.click("#examples button:text-is('1かいろびー')");
+    assert.equal(await text("preedit"), "1階ロビー");
+    await page.click("#examples button:text-is('だい1かい')");
+    assert.equal(await text("preedit"), "第1回");
+    await page.locator("#choices button").nth(1).click();
+    await page.click("#commit");
+    assert.equal(await text("committed"), "第1階");
+    await page.click("#cancel");
+    assert.equal(await text("preedit"), "だい1かい");
+    await page.fill("#input", " X ".repeat(32));
+    assert.equal(await text("preedit"), " X ".repeat(32));
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.fill("#input", "<b>かいぎしつ</b>");
+    assert.equal(await text("preedit"), "<b>会議室</b>");
+    assert.equal(await page.locator("#preedit b").count(), 0);
+    await page.fill("#input", "X".repeat(97));
+    assert.equal(await text("response"), "RangeError");
+    await choose("romaji");
+    await page.fill("#input", "1k");
+    assert.equal(await text("preedit"), "1k");
+    assert.ok(await page.isDisabled("#commit"));
+    await page.press("#input", "Enter");
+    await page.locator("#input").pressSequentially("ai");
+    assert.equal(await text("preedit"), "1階");
     await page.click("#clear");
     await page.click("#examples button");
     assert.equal(await text("preedit"), "橋");

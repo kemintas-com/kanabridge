@@ -2,7 +2,8 @@
 #include "layout.h"
 
 typedef unsigned char Byte;
-enum { MAX_KANA = 32, LIMIT = 10, BEAM = 24, WIDTH = 256 };
+enum { MAX_KANA = 32, LIMIT = 10, BEAM = 24, MAX_INPUT = 96,
+       WIDTH = MAX_INPUT + 9 * MAX_KANA + 1 };
 static Byte dictionary[KB_BYTES];
 static unsigned offsets[KB_KEYS];
 static char result[LIMIT + 1][WIDTH];
@@ -33,13 +34,18 @@ int kb_init(void) {
     unsigned pos = KB_START + KB_POS * KB_POS;
     for (unsigned i = 0; i < KB_KEYS; i++) {
         offsets[i] = pos;
+        unsigned start = pos;
         while (pos < KB_BYTES && dictionary[pos]) pos++;
         if (pos + 1 >= KB_BYTES) return -1;
+        unsigned key_length = pos - start;
         unsigned count = dictionary[pos + 1];
         pos += 2;
         while (count--) {
             if (pos + 7 > KB_BYTES || pair(dictionary + pos + 2) >= KB_POS ||
                 pair(dictionary + pos + 4) >= KB_POS) return -1;
+            /* Bound every possible expansion, including many short words.
+               WIDTH also reserves space for all literal input bytes. */
+            if (dictionary[pos + 6] > 9 * key_length) return -1;
             pos += 7 + dictionary[pos + 6];
         }
     }
@@ -74,7 +80,7 @@ static const struct { const char *prefix, *row; } syllables[] = {
 
 static int normalize(const Byte *s, unsigned len, Byte *keys) {
     Byte str[100] = {0};
-    if (!s || !len || len > 96) return -1;
+    if (!s || !len || len > MAX_INPUT) return -1;
     for (unsigned i = 0; i < len; i++) {
         if (!s[i]) return -1;
         str[i] = s[i] >= 'A' && s[i] <= 'Z' ? s[i] + 32 : s[i];
@@ -200,28 +206,34 @@ static void append(Choices *dest, const Path *prev, unsigned cost,
     dest->paths[slot] = path;
 }
 
-static unsigned include(unsigned count, const char *text) {
-    for (unsigned i = 1; i <= count; i++)
-        if (same(text, result[i])) return count;
-    count++;
-    for (unsigned i = 0; text[i]; i++) result[count][i] = text[i];
-    return count;
+enum Context { PLAIN, NUMBER, ORDINAL, LETTER };
+
+/* A label after an identifier often names a physical unit. Score only
+ * existing dictionary tokens, never synthesize a spelling from a reading.
+ * An ordinal prefix cancels the place bias but keeps numeric connections. */
+static unsigned initial_link(enum Context context, unsigned left, const Byte *word,
+                             unsigned bytes) {
+    /* Right ID of the numeral 一 in the pinned Mozc dictionary. */
+    unsigned previous = context == NUMBER || context == ORDINAL ? 2046 : 0;
+    unsigned link = dictionary[KB_START + previous * KB_POS + left] * 64u;
+    if ((context == NUMBER || context == LETTER) && bytes == 3) {
+        const char *units = "階棟館室席号番線区列";
+        for (const char *p = units; *p; p += 3)
+            if (word[0] == (Byte)p[0] && word[1] == (Byte)p[1] && word[2] == (Byte)p[2])
+                return 0;
+    }
+    return link;
 }
 
-int kb_convert(const char *input, unsigned length, unsigned limit) {
-    kb_clear();
-    if (!ready || !limit || limit > LIMIT) return -1;
-    Byte keys[MAX_KANA];
-    int n = normalize((const Byte *)input, length, keys);
-    if (n <= 0) return -1;
+static void segment(const Byte *keys, int n, enum Context context,
+                    char *reading, Choices *out) {
     Choices states[MAX_KANA + 1];
     for (int i = 0; i <= n; i++) states[i].count = 0;
     states[0].count = 1;
     states[0].paths[0] = (Path){0};
-    char katakana[MAX_KANA*3 + 1];
-    katakana[n*3] = 0;
+    char katakana[MAX_KANA*3 + 1] = {0};
     for (int i = 0; i < n; i++) {
-        write_kana(result[0] + 3*i, keys[i], 0);
+        write_kana(reading + 3*i, keys[i], 0);
         write_kana(katakana + 3*i, keys[i], 1);
         for (int j = i+1; j <= n; j++) {
             const Byte *entry = lookup(keys+i, j-i);
@@ -231,7 +243,8 @@ int kb_convert(const char *input, unsigned length, unsigned limit) {
                 unsigned left = pair(entry+2), right = pair(entry+4);
                 for (int a = 0; a < states[i].count; a++) {
                     const Path *prev = &states[i].paths[a];
-                    unsigned link = dictionary[KB_START + prev->right*KB_POS + left] * 64u;
+                    unsigned link = i ? dictionary[KB_START + prev->right*KB_POS + left] * 64u
+                                      : initial_link(context, left, entry+7, entry[6]);
                     unsigned cost = prev->cost + pair(entry) + link;
                     append(&states[j], prev, cost, j == n ? 0 : right, entry+7, entry[6]);
                 }
@@ -239,15 +252,135 @@ int kb_convert(const char *input, unsigned length, unsigned limit) {
             }
         }
     }
-    unsigned count = 0;
-    /* Short readings have many homophones. For longer greetings and phrases,
-       the natural spelling may be kana, so preserve the model's ranking. */
-    for (int i = 0; i < states[n].count && count < limit; i++)
-        if (n > 3 || !same(states[n].paths[i].text, result[0]))
-            count = include(count, states[n].paths[i].text);
-    if (count < limit) count = include(count, result[0]);
-    if (count < limit) count = include(count, katakana);
+
+    reading[3*n] = 0;
+    out->count = 0;
+    Path empty = {0};
+    /* Compare ranks across independent segments. Their raw model costs
+       depend on length and would make short alternatives dominate. */
+    for (int i = 0; i < states[n].count && out->count < LIMIT; i++) {
+        const Path *path = &states[n].paths[i];
+        if (n > 3 || !same(path->text, reading))
+            append(out, &empty, out->count, 0, (const Byte *)path->text, path->length);
+    }
+    append(out, &empty, out->count, 0, (const Byte *)reading, 3*n);
+    append(out, &empty, out->count, 0, (const Byte *)katakana, 3*n);
+}
+
+/* Reject non-scalar, non-shortest UTF-8 and C0/C1 controls before copying
+ * literals. A malformed sequence must never become a different label. */
+static int valid_text(const Byte *s, unsigned len) {
+    for (unsigned i = 0; i < len;) {
+        unsigned c = s[i++];
+        if (c < 0x20 || c == 0x7f) return 0;
+        if (c < 128) continue;
+        if (c < 0xc2 || c > 0xf4) return 0;
+        unsigned extra = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (extra > len - i) return 0;
+        unsigned u = c & (0x3f >> extra);
+        for (unsigned j = 0; j < extra; j++) {
+            if ((s[i] & 0xc0) != 0x80) return 0;
+            u = u*64 + (s[i++] & 63);
+        }
+        if (u < 0xa0 || (extra == 2 && u < 0x800) || (extra == 3 && u < 0x10000) ||
+            (u >= 0xd800 && u <= 0xdfff) || u > 0x10ffff) return 0;
+    }
+    return 1;
+}
+
+static unsigned reading_span(const Byte *s, unsigned len, unsigned mode) {
+    if (mode == KB_STRICT) return len;
+    unsigned i = 0;
+    while (i < len) {
+        if (len - i >= 3 && kana(s+i) && (i || kana(s+i) != 127)) {
+            i += 3;
+            continue;
+        }
+        if (mode != KB_ROMAJI) break;
+        Byte c = s[i], prev = i ? s[i-1] : 0;
+        /* Consume a hyphen only immediately after a romaji vowel.
+           A second hyphen, or one after kana, is literal punctuation. */
+        if ((c >= 'a' && c <= 'z') || (c == '\'' && prev == 'n') ||
+            (c == '-' && (prev == 'a' || prev == 'i' || prev == 'u' ||
+                          prev == 'e' || prev == 'o'))) i++;
+        else break;
+    }
+    return i;
+}
+
+static enum Context preceding(const Path *prefix) {
+    const Byte *s = (const Byte *)prefix->text;
+    unsigned i = prefix->length;
+    while (i) {
+        if (s[i-1] >= '0' && s[i-1] <= '9') i--;
+        else if (i >= 3 && s[i-3] == 0xef && s[i-2] == 0xbc &&
+                 s[i-1] >= 0x90 && s[i-1] <= 0x99) i -= 3;
+        else break;
+    }
+    if (i < prefix->length)
+        return i >= 3 && s[i-3] == 0xe7 && s[i-2] == 0xac && s[i-1] == 0xac
+            ? ORDINAL : NUMBER; /* 第 */
+    if (i && ((s[i-1] >= 'A' && s[i-1] <= 'Z') ||
+              (s[i-1] >= 'a' && s[i-1] <= 'z'))) return LETTER;
+    return PLAIN;
+}
+
+int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned mode) {
+    kb_clear();
+    const Byte *s = (const Byte *)input;
+    if (!ready || !limit || limit > LIMIT || mode > KB_ROMAJI ||
+        !s || !length || length > MAX_INPUT || !valid_text(s, length)) return -1;
+
+    Choices prefixes, words, next;
+    prefixes.count = 1;
+    prefixes.paths[0] = (Path){0};
+    unsigned total = 0, used = 0;
+    char reading[WIDTH];
+    for (unsigned pos = 0; pos < length;) {
+        unsigned span = reading_span(s+pos, length-pos, mode);
+        if (!span) {
+            /* Every non-ASCII reading begins at a UTF-8 lead byte. */
+            unsigned start = pos++;
+            while (pos < length && !reading_span(s+pos, length-pos, mode)) pos++;
+            for (unsigned j = start; j < pos; j++) reading[used++] = input[j];
+            for (int i = 0; i < prefixes.count; i++) {
+                Path *path = &prefixes.paths[i];
+                for (unsigned j = start; j < pos; j++) path->text[path->length++] = input[j];
+                path->text[path->length] = 0;
+            }
+            continue;
+        }
+        Byte keys[MAX_KANA];
+        int n = normalize(s+pos, span, keys);
+        if (n <= 0 || total + n > MAX_KANA) return -1;
+        total += n;
+        /* The leading hypothesis supplies context across a literal gap. */
+        segment(keys, n, preceding(&prefixes.paths[0]), reading+used, &words);
+        used += 3*n;
+        pos += span;
+        next.count = 0;
+        for (int i = 0; i < prefixes.count; i++) {
+            const Path *prev = &prefixes.paths[i];
+            for (int j = 0; j < words.count; j++) {
+                const Path *word = &words.paths[j];
+                append(&next, prev, prev->cost + word->cost, 0,
+                       (const Byte *)word->text, word->length);
+            }
+        }
+        prefixes.count = next.count;
+        for (int i = 0; i < next.count; i++) prefixes.paths[i] = next.paths[i];
+    }
+    for (unsigned i = 0; i < used; i++) result[0][i] = reading[i];
+    unsigned count = (unsigned)prefixes.count < limit ? (unsigned)prefixes.count : limit;
+    for (unsigned i = 0; i < count; i++) {
+        const Path *path = &prefixes.paths[i];
+        for (unsigned j = 0; j < path->length; j++) result[i+1][j] = path->text[j];
+    }
     return (int)count;
+}
+
+int kb_convert(const char *input, unsigned length, unsigned limit) {
+    return kb_convert_mode(input, length, limit, KB_STRICT);
 }
 
 #ifdef __wasm__
@@ -261,7 +394,7 @@ void *memset(void *dest, int value, __SIZE_TYPE__ n) {
     return dest;
 }
 char *kb_input(void) {
-    static char input[96];
+    static char input[MAX_INPUT];
     return input;
 }
 #endif

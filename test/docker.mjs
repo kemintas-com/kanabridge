@@ -1,10 +1,10 @@
-// Pipe to node inside a network-isolated test container after starting the service.
+// Concatenate after mixed.mjs and pipe to node inside a network-isolated test container after starting the service.
 import assert from "node:assert/strict";
-const post = (input, limit) =>
+const post = (input, limit, mode) =>
   fetch("http://localhost:8080/convert", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ input, limit }),
+    body: JSON.stringify({ input, limit, mode }),
   });
 for (const input of ["かいぎしつ", "kaigishitsu"]) {
   const res = await post(input, 1);
@@ -25,4 +25,30 @@ for (const args of [
   ["a", 11],
 ])
   assert.equal((await post(...args)).status, 400);
+import { readFile } from "node:fs/promises";
+import { createKanaBridge } from "./docs/kanabridge.mjs";
+const local = async (name) => new Response(await readFile("docs/" + name));
+const engine = await createKanaBridge({
+  wasm: local("kanabridge.wasm"),
+  dictionary: local("lexicon.bin"),
+});
+for (const [input, mode, reading, first, ...others] of mixed) {
+  for (const limit of [1, undefined, 10]) {
+    const res = await post(input, limit, mode);
+    assert.equal(res.status, 200);
+    const value = await res.json();
+    assert.deepEqual(value, engine.convert(input, limit, mode));
+    assert.equal(value.reading, reading);
+    assert.equal(value.candidates[0], first);
+    if (!limit)
+      for (const alt of others) assert.ok(value.candidates.includes(alt));
+  }
+}
+for (const input of fixed)
+  assert.deepEqual(await (await post(input, 5, "preserve")).json(), {
+    reading: input,
+    candidates: [input],
+  });
+for (const [input, mode] of invalid)
+  assert.equal((await post(input, 5, mode)).status, 400);
 console.log("Offline REST checks passed");
