@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'"
+    />
+    <title>KanaBridge · Kana to kanji playground</title>
+    <link rel="icon" href="./icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./demo.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><img
+          src="./icon.svg"
+          width="36"
+          height="36"
+          alt=""
+        />KanaBridge</strong
+      >
+      <nav>
+        <a href="#guide" data-key="guide">Integration</a>
+        <a href="https://github.com/kemintas-com/kanabridge">GitHub ↗</a>
+        <button id="language" lang="ja">日本語</button>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <small data-key="intro">Interactive playground</small>
+          <h1 data-key="title">One sound, many meanings.</h1>
+          <p data-key="lead">
+            Type Japanese with Latin letters. Pick the kanji that fits what you
+            mean.
+          </p>
+        </div>
+        <svg class="scenery" viewBox="0 0 320 150" aria-hidden="true">
+          <defs>
+            <linearGradient id="mist" x2="0" y2="1">
+              <stop stop-color="#bccdfc" />
+              <stop offset="1" stop-color="#f7f8fc" />
+            </linearGradient>
+          </defs>
+          <circle cx="213" cy="52" r="36" fill="#ff825c" />
+          <path
+            d="M5 97 Q66 53 117 76L161 55Q169 52 185 65L207 73Q255 45 314 89V117H5"
+            fill="url(#mist)"
+          />
+          <path
+            d="M0 103H320M44 112H276M93 121H235M119 130H191M142 139H174"
+            fill="none"
+            stroke="#a6b5ef"
+            stroke-width="2"
+          />
+          <path
+            d="M31 99Q159 22 289 99"
+            fill="none"
+            stroke="#203dc1"
+            stroke-width="9"
+          />
+          <path
+            d="M31 86Q159 9 289 86M31 80V102M64 63V80M110 47V68M160 40V61M210 47V68M256 63V80M289 80V102M78 78V102M244 78V102"
+            fill="none"
+            stroke="#192e89"
+            stroke-width="3"
+          />
+          <path
+            d="M43 33q7 0 10 5q3-6 11-7m15-12q5 0 8 4q2-5 8-5"
+            fill="none"
+            stroke="#192e89"
+            stroke-width="2"
+          />
+        </svg>
+      </section>
+      <div class="workspace">
+        <section class="panel editor">
+          <div class="row">
+            <label for="input" data-key="input">Romaji or hiragana</label
+            ><button id="clear" data-key="clear">Clear</button>
+          </div>
+          <input
+            id="input"
+            value="hashi"
+            placeholder="kaigishitsu"
+            autocomplete="off"
+            spellcheck="false"
+            autocorrect="off"
+            autocapitalize="off"
+            maxlength="97"
+            aria-describedby="hint"
+          />
+          <div id="examples">
+            <span data-key="try">Try</span> <button>hashi</button
+            ><button>kaigishitsu</button><button>ame</button
+            ><button>nihongo</button>
+          </div>
+          <div class="row">
+            <small data-key="preedit">Composing</small>
+            <div class="reading" lang="ja">
+              <span id="reading"></span><output id="preedit"></output>
+            </div>
+          </div>
+          <div class="row">
+            <small data-key="candidates">Candidates</small>
+            <label class="limit"
+              ><span data-key="limit">Limit</span>
+              <select id="limit">
+                <option>1</option>
+                <option selected>3</option>
+                <option>5</option>
+                <option>10</option>
+              </select>
+            </label>
+          </div>
+          <div id="choices" role="group" aria-label="Candidates"></div>
+          <p id="hint"></p>
+          <div class="actions">
+            <button id="commit" disabled>
+              <span data-key="commit">Commit</span>
+              <span id="selected" lang="ja"></span> ↵
+            </button>
+            <button id="cancel" data-key="cancel" disabled>
+              Back to reading
+            </button>
+          </div>
+        </section>
+        <aside class="panel inspector">
+          <div class="row">
+            <h2>JavaScript API</h2>
+            <span id="status" role="status"></span>
+          </div>
+          <div class="code">
+            <small data-key="call">Call</small>
+            <pre id="call"></pre>
+            <small data-key="response">Return value</small>
+            <pre id="response"></pre>
+          </div>
+          <div class="output">
+            <small data-key="committed">Committed text</small>
+            <output id="committed" lang="ja"></output>
+            <p id="privacy" data-key="privacy">
+              Conversion runs on your device. Your input stays here.
+            </p>
+          </div>
+        </aside>
+      </div>
+      <section id="guide">
+        <small data-key="guide">Integration</small>
+        <h2 data-key="connect">Add conversion to your editor</h2>
+        <div class="steps">
+          <article>
+            <b>01</b>
+            <h3 data-key="capture">Capture input</h3>
+            <p data-key="captureText"></p>
+          </article>
+          <article>
+            <b>02</b>
+            <h3 data-key="convert">Ask KanaBridge</h3>
+            <p data-key="convertText"></p>
+          </article>
+          <article>
+            <b>03</b>
+            <h3 data-key="control">Let the user decide</h3>
+            <p data-key="controlText"></p>
+          </article>
+        </div>
+        <pre class="snippet">
+import { createKanaBridge } from "./kanabridge.mjs";
+
+const kb = await createKanaBridge();
+const { reading, candidates } = kb.convert("hashi", 3);
+// "はし" → ["橋", "箸", "端"]</pre
+        >
+        <a
+          href="https://github.com/kemintas-com/kanabridge#readme"
+          data-key="docs"
+          >Read the integration guide ↗</a
+        >
+      </section>
+    </main>
+    <footer>
+      <a href="./LICENSE.txt">KanaBridge · MIT</a>
+      <a href="./MOZC-LICENSE.txt" data-key="notice">Mozc dictionary notices</a>
+    </footer>
+  </body>
+</html>

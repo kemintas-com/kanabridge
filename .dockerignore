@@ -1,0 +1,8 @@
+**
+!server.mjs
+!LICENSE
+!docs/
+docs/*
+!docs/kanabridge.*
+!docs/lexicon.bin
+!docs/MOZC-LICENSE.txt
