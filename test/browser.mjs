@@ -76,8 +76,28 @@ async function check(type, width, height) {
     });
     await page.locator("#choices button").nth(1).click();
     assert.equal(await text("preedit"), "箸");
+    await page.keyboard.press("Enter");
+    assert.equal(await text("committed"), "箸");
+    await page.keyboard.press("Escape");
+    assert.equal(await text("preedit"), "はし");
+    await page.locator("#choices button").nth(1).click();
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await text("preedit"), "端");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await text("preedit"), "箸");
+    await page.locator("#choices button").nth(1).click();
+    await page.keyboard.press("Escape");
+    assert.equal(await text("preedit"), "はし");
+    await page.locator("#choices button").nth(1).click();
     await page.click("#commit");
     assert.equal(await text("committed"), "箸");
+    for (const limit of ["5", "1", "3"]) {
+      await page.selectOption("#limit", limit);
+      assert.equal(await text("committed"), "箸");
+      assert.equal(await text("preedit"), "—");
+      assert.equal(await text("hint"), "Committed");
+      assert.equal(await page.locator("#choices button").count(), Number(limit));
+    }
     await page.click("#language");
     assert.equal(await page.locator("html").getAttribute("lang"), "ja");
     assert.equal(await text("committed"), "箸");
@@ -118,6 +138,12 @@ async function check(type, width, height) {
     await choose("preserve");
     assert.equal(await text("preedit"), "1kairobi-");
     assert.equal(await text("call"), 'kb.convert("1kairobi-", 5, "preserve")');
+    for (const word of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+      await page.fill("#input", word);
+      assert.equal(await text("choices"), word);
+    }
+    await page.fill("#input", "かいき\u3099しつ");
+    assert.equal(await text("preedit"), "会議室");
     await page.click("#examples button:text-is('lab-Aとう')");
     assert.equal(await text("preedit"), "lab-A棟");
     await page.click("#examples button:text-is('1かいろびー')");
@@ -142,6 +168,14 @@ async function check(type, width, height) {
     await page.fill("#input", "X".repeat(97));
     assert.equal(await text("response"), "RangeError");
     await choose("romaji");
+    await page.click("#examples button:text-is('gennkann')");
+    assert.equal(await text("preedit"), "玄関");
+    assert.equal(await page.locator("#choices span").first().textContent(), "entrance");
+    for (const [input, first] of [["'honkan' 1F", "'本館' 1F"], ["gennkann", "玄関"],
+      ["gaxtsukou", "学校"], ["kan'i", "簡易"]]) {
+      await page.fill("#input", input);
+      assert.equal(await text("preedit"), first);
+    }
     await page.fill("#input", "1k");
     assert.equal(await text("preedit"), "1k");
     assert.ok(await page.isDisabled("#commit"));

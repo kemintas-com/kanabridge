@@ -1,6 +1,6 @@
 # KanaBridge
 
-[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.2.0)
+[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.3.0)
 
 Type `hashi` without a Japanese keyboard. The reading `はし` can mean `橋` (bridge), `箸` (chopsticks) or `端` (edge). KanaBridge returns ranked spellings. Your editor decides which one to insert.
 
@@ -17,7 +17,7 @@ Download the release archive or clone the tag. Serve `docs/` as static files ove
 リリースのアーカイブを展開するか、タグを指定して取得します。`docs/`をHTTP配信し、Pythonが表示するアドレスを開きます。自分のアプリには同じフォルダーから`kanabridge.mjs`、`kanabridge.wasm`、`lexicon.bin`と両ライセンスをまとめてコピーします。モジュールはJavaScriptとして、辞書はバイナリのまま配信します。WebAssemblyとDecompressionStreamに対応するブラウザを使用してください。
 
 ```sh
-git clone --branch v0.2.0 https://github.com/kemintas-com/kanabridge.git
+git clone --branch v0.3.0 https://github.com/kemintas-com/kanabridge.git
 cd kanabridge
 python3 -m http.server --bind localhost --directory docs 8000
 ```
@@ -38,7 +38,7 @@ kb.convert("かいぎしつ", 1);   // same result
 Choose how to handle Latin letters before converting a short label. Try switching modes with the same input in the playground. It starts in **Type romaji** so you can type without a Japanese keyboard.
 
 - **Keep letters** (`preserve`) converts hiragana. Use it when your editor already produces kana or when letters are codes. Both cases and every ASCII hyphen stay intact.
-- **Type romaji** (`romaji`) converts hiragana and lowercase ASCII romaji. Uppercase IDs stay intact. A hyphen immediately after a romaji vowel (`a i u e o`) lengthens the sound. Elsewhere it stays literal. Use `n'` to separate a syllabic n from a vowel.
+- **Type romaji** (`romaji`) converts hiragana and lowercase ASCII romaji. Uppercase IDs stay intact. A hyphen immediately after a romaji vowel (`a i u e o`) lengthens the sound. Elsewhere it stays literal. Use `n'` before a vowel or `y` for ん.
 - **Default API** (`strict`, or omit the mode) accepts readings only, with case-insensitive romaji as before. The two mixed modes are opt-in additions in v0.2.0.
 
 Both mixed modes retain digits of either width, spaces, punctuation, kanji and katakana in the reading and every candidate. The mark `ー` can continue a reading. Literal-only input returns one unchanged candidate. A number favors counters, while an ordinal prefix such as `第` can change their order. Check the alternatives before committing.
@@ -48,7 +48,7 @@ Both mixed modes retain digits of either width, spaces, punctuation, kanji and k
 短い名称を変換するときは、英字の扱いを選びます。デモでは同じ入力のまま切り替えて比較できます。日本語キーボードがなくても試せるように、デモの初期選択は「ローマ字入力」です。
 
 - **英字を保持**（`preserve`）はひらがなだけを変換します。既存のキーボードでかなを入力するときや、小文字のコードを残すときに選びます。英字の大小と半角ハイフンをそのまま残します。
-- **ローマ字入力**（`romaji`）はひらがなと半角小文字のローマ字を変換し、大文字の識別子は残します。半角ハイフンはローマ字の母音（`a i u e o`）直後だけ長音にし、それ以外では残します。母音の前の「ん」は`n'`で区切れます。
+- **ローマ字入力**（`romaji`）はひらがなと半角小文字のローマ字を変換し、大文字の識別子は残します。半角ハイフンはローマ字の母音（`a i u e o`）直後だけ長音にし、それ以外では残します。母音や`y`の前の「ん」は`n'`で区切れます。
 - **API既定**（`strict`または省略）は従来どおり読みだけを受け取り、ローマ字の大小を区別しません。v0.2.0で追加した混在入力は明示指定で有効になります。
 
 混在入力では、半角・全角の数字や空白、記号、漢字、カタカナを読みと各候補に残します。「ー」は読みの続きにも使えます。固定文字だけなら原文1件を返します。数字の直後は助数詞を優先し、「第」などの接頭語で順位が変わります。確定前に別候補も確認できます。
@@ -69,7 +69,36 @@ kb.convert("lab-Aとう", 1, "preserve"); // { reading: "lab-Aとう", candidate
 | `かいぎしつ（ひがし）` | preserve | 会議室（東） |
 | `２０２６ねん12がつ` | preserve | ２０２６年12月 |
 
+### Reading rules in v0.3.0 / v0.3.0の読み方
+
+The API signatures, mode defaults and dictionary are unchanged. This minor release changes some readings. Before a consonant or at the end, `nn` gives one ん. Before a vowel or `y`, the second n starts the next syllable. In `romaji`, only an apostrophe after n and before a lowercase vowel or y separates syllables. A closing quote stays in the label.
+
+The engine combines a hiragana base and a matching voiced or semi-voiced mark before dictionary lookup. It counts the original UTF-8 bytes and the resulting kana. It leaves literal text, including decomposed Latin letters and katakana, untouched.
+
+APIの引数・既定モード・辞書は従来どおりです。今回のマイナー更新では一部の読みが変わります。子音の前や末尾の`nn`は「ん」1文字です。母音や`y`の前では2つ目のnから次の音節が始まります。`romaji`でnの直後の半角引用符を区切りとして消費するのは、小文字の母音やyが続く場合だけです。閉じ引用符は残ります。
+
+辞書検索前に、ひらがなと対応する結合濁点・半濁点を合成します。上限の判定には入力時のUTF-8バイト数と合成後のかな数を使います。分解された英字やカタカナなどの固定部分はそのまま残します。
+
+| Input / 入力 | Reading / 読み |
+| --- | --- |
+| `kanji`, `kannji`, `gennkann` | かんじ、かんじ、げんかん |
+| `annai`, `annnai`, `konnichiha` | あんない、あんない、こんにちは |
+| `kan'i`, `shin'you`, `shinnyou` | かんい、しんよう、しんにょう |
+| `xtu`, `ltu`, `xtsu`, `ltsu` | っ |
+| `jya`, `jyu`, `jyo`, `jye` | じゃ、じゅ、じょ、じぇ |
+| `xya`, `lyu`, `xyo`, `xwa`, `lka`, `xke` | ゃ、ゅ、ょ、ゎ、ゕ、ゖ |
+| `va`, `vi`, `vu`, `ve`, `vo` | ゔぁ、ゔぃ、ゔ、ゔぇ、ゔぉ |
+
+```js
+kb.convert("'honkan' 1F", 1, "romaji"); // { reading: "'ほんかん' 1F", candidates: ["'本館' 1F"] }
+kb.convert("かいき\u3099しつ", 1, "preserve"); // { reading: "かいぎしつ", candidates: ["会議室"] }
+```
+
 ### Integration guide / 組み込み手順
+
+In the playground, click a candidate, then use ↑ or ↓ to change it, Enter to commit or Esc to return to the reading. Changing Limit updates the list without undoing a commit. Keep the committed string separate from the candidate index, since a shorter list may omit the selected word.
+
+デモでは候補をクリックした後も↑↓で移動し、Enterで確定、Escで読みに戻せます。上限を変えると候補だけが更新されます。件数を減らすと選んだ語が一覧から外れることがあるので、確定文字列は候補番号と分けて管理してください。
 
 1. **Editor** — Keep the uncommitted input separate from the document. Respect active IME composition events. Instantiate the engine once. Catch load failures separately from incomplete syllables.
 2. **Engine** — Call `kb.convert(input, limit, mode)` on edits. It is synchronous after loading. Pass a nonempty string up to 96 UTF-8 bytes, with up to 32 kana across all readings combined. Literal text counts toward the byte limit only. The integer limit is 1–10 and defaults to 5. Incomplete syllables, malformed Unicode, control characters, exceeded limits and invalid arguments raise `RangeError`. Keep the user's input editable.
@@ -85,7 +114,7 @@ kb.convert("lab-Aとう", 1, "preserve"); // { reading: "lab-Aとう", candidate
 | `shin'you` | しんよう | 信用 |
 | `kyouhatenkigaii` | きょうはてんきがいい | 今日は天気がいい |
 
-## Native C / ネイティブC
+## Native C and C++ / ネイティブC・C++
 
 Use a C11 compiler with 32-bit unsigned integers, Make, ar and gzip. Link `build/libkanabridge.a` and include [kanabridge.h](src/kanabridge.h). Load the trusted, decompressed dictionary once as in [native.c](examples/native.c). Serialize calls to this single instance, allow at least 512 KiB of stack and copy results before the next conversion. Use `kb_convert_mode` for mixed input. Both calls return the candidate count or −1 on error.
 
@@ -97,6 +126,15 @@ build/example kaigishitsu 1
 build/example "かいぎしつ" 1
 build/example "1かいろびー" 5 preserve
 build/example "1kairobi-" 5 romaji
+```
+
+For C++, include the same header directly. Compile the library as C and link it after your C++ source. Run this [complete example](test/link.cpp) from the repository root after `make native`.
+
+C++からも同じヘッダーを直接インクルードできます。ライブラリはCでビルドし、C++ソースの後に指定してリンクします。`make native`の後、リポジトリのルートで[実行例](test/link.cpp)を試せます。
+
+```sh
+c++ -std=c++11 -Isrc test/link.cpp build/libkanabridge.a -o build/link-test
+build/link-test
 ```
 
 ```c
@@ -113,6 +151,10 @@ kb_clear();
 ```
 
 ## Self-hosted REST / セルフホストREST
+
+Use a string for `input`, an integer for `limit` and a mode name for `mode`. The service accepts JSON media types case-insensitively, including `Application/JSON; charset=UTF-8`. Other methods on `/convert` return 405 with `Allow: POST`.
+
+`input`は文字列、`limit`は整数、`mode`はモード名で指定します。JSONのメディアタイプは大文字と小文字を区別せず、`Application/JSON; charset=UTF-8`も受け付けます。`/convert`にPOST以外でアクセスすると405と`Allow: POST`を返します。
 
 The container uses the same JS module, WASM and dictionary. Bind locally for development. The service has no authentication or TLS. Keep it on a trusted network. POST JSON to `/convert` with `input` and optional `limit` and `mode`. Invalid requests return 400, bodies over 2048 bytes return 413 and unsupported media types return 415.
 
@@ -147,9 +189,9 @@ This is a compact converter for short readings. It supports common Hepburn and J
 
 ## Build and test / ビルドと試験
 
-Node.js 22+ and the native prerequisites run the core and REST tests. Browser tests additionally use Playwright. To rebuild the shipped assets, use Python 3.12 with zlib, Clang and LLD 18.1.3. Only the initial dictionary source download requires network access during regeneration. The compiler checks [source hashes](tools/sources.sha256). Compression bytes can vary across zlib versions.
+Node.js 22+, a C++11 compiler and the native prerequisites run the core and REST tests. Browser tests additionally use Playwright. To rebuild the shipped assets, use Python 3.12 with zlib, Clang and LLD 18.1.3. Only the initial dictionary source download requires network access during regeneration. The compiler checks [source hashes](tools/sources.sha256). Compression bytes can vary across zlib versions.
 
-コアとRESTの試験にはNode.js 22以上とネイティブ版の前提ツールが必要です。ブラウザ試験は追加でPlaywrightを使用します。同梱資産の再生成にはPython 3.12とzlib、ClangとLLD 18.1.3を使います。辞書の再生成時は初回の原本取得に通信が必要です。[原本ハッシュ](tools/sources.sha256)を照合します。zlibの版により圧縮結果が変わる場合があります。
+コアとRESTの試験にはNode.js（22以上）、C++11コンパイラーとネイティブ版の前提ツールが必要です。ブラウザ試験は追加でPlaywrightを使用します。同梱資産の再生成にはPython（3.12）とzlib、ClangとLLD（ともに18.1.3）を使います。辞書の再生成時は初回の原本取得に通信が必要です。[原本ハッシュ](tools/sources.sha256)を照合します。zlibの版により圧縮結果が変わる場合があります。
 
 ```sh
 npm ci

@@ -118,6 +118,9 @@
             <button>dai1kai</button>
             <button>kaigishitsu</button>
             <button>B1chuushajou</button>
+            <button>gennkann</button>
+            <button>gaxtukou</button>
+            <button>'honkan' 1F</button>
           </div>
           <div class="row">
             <small data-key="preedit">Composing</small>
@@ -196,7 +199,8 @@ const kb = await createKanaBridge();
 const { reading, candidates } = kb.convert("hashi", 3);
 // "はし" → ["橋", "箸", "端"]
 kb.convert("1kairobi-", 1, "romaji");    // 1階ロビー
-kb.convert("lab-Aとう", 1, "preserve"); // lab-A棟</pre
+kb.convert("lab-Aとう", 1, "preserve"); // lab-A棟
+kb.convert("'honkan' 1F", 1, "romaji"); // '本館' 1F</pre
         >
         <a
           href="https://github.com/kemintas-com/kanabridge#readme"

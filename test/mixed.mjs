@@ -1,6 +1,24 @@
 // Shared across the native example, browser module and HTTP service.
 // Each row specifies the expected reading, first choice and any alternatives.
 export const mixed = [
+  ["'honkan' 1F", "romaji", "'ほんかん' 1F", "'本館' 1F"],
+  ["'kaigishitsu' 1F", "romaji", "'かいぎしつ' 1F", "'会議室' 1F"],
+  ["kan'i", "romaji", "かんい", "簡易"],
+  ["shin'you", "romaji", "しんよう", "信用"],
+  ["kannji", "romaji", "かんじ", "感じ", "漢字"],
+  ["gennkann", "strict", "げんかん", "玄関"],
+  ["annnai", "romaji", "あんない", "案内"],
+  ["annai", "strict", "あんない", "案内"],
+  ["かいき\u3099しつ", "preserve", "かいぎしつ", "会議室"],
+  ["か\u3099っこう", "preserve", "がっこう", "学校"],
+  ["A-は\u309aん!", "preserve", "A-ぱん!", "A-パン!"],
+  ["か\u3099xtukou", "romaji", "がっこう", "学校"],
+  ["maxtsucha", "strict", "まっちゃ", "抹茶"],
+  ["galtukou", "romaji", "がっこう", "学校"],
+  ["galtsukou", "strict", "がっこう", "学校"],
+  ["jyama", "romaji", "じゃま", "邪魔"],
+  ["jyuusho", "strict", "じゅうしょ", "住所"],
+  ["1kai/第２kai/3kai", "romaji", "1かい/第２かい/3かい", "1階/第２回/3階"],
   ["1かいろびー", "preserve", "1かいろびー", "1階ロビー"],
   ["1kairobi-", "romaji", "1かいろびー", "1階ロビー"],
   ["1かい", "preserve", "1かい", "1階", "1回"],
@@ -25,6 +43,7 @@ export const mixed = [
 ];
 
 export const fixed = [
+  "カ\u3099e\u0301A\u3099",
   "A棟-2F",
   "hashi",
   "1kairobi-",

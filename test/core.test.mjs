@@ -56,6 +56,43 @@ test("romaji boundaries and unknown kana", () => {
     assert.equal(kb.convert(input).reading, expected);
 });
 
+test("syllabic n, literal quotes and small kana", () => {
+  for (const [input, reading] of [
+    ["kannji", "かんじ"], ["kanji", "かんじ"], ["gennkann", "げんかん"],
+    ["annai", "あんない"], ["annnai", "あんない"], ["konnichiha", "こんにちは"],
+    ["konnnichiha", "こんにちは"], ["shinnyou", "しんにょう"],
+    ["shin'you", "しんよう"], ["kan'i", "かんい"], ["かnnじ", "かんじ"],
+    ["xtu", "っ"], ["ltu", "っ"], ["xtsu", "っ"], ["ltsu", "っ"],
+    ["jya", "じゃ"], ["jyu", "じゅ"], ["jyo", "じょ"], ["jye", "じぇ"],
+    ["xya", "ゃ"], ["lyu", "ゅ"], ["xyo", "ょ"], ["lwa", "ゎ"],
+    ["xka", "ゕ"], ["lke", "ゖ"], ["vu", "ゔ"], ["va", "ゔぁ"],
+    ["ko-hi-", "こーひー"], ["matcha", "まっちゃ"], ["かいgiしつ", "かいぎしつ"],
+  ]) {
+    for (const mode of ["strict", "romaji"])
+      assert.equal(kb.convert(input, 5, mode).reading, reading, input);
+  }
+  for (const suffix of ["", " 1F", "A", "1", "かい", "-kai"]) {
+    const r = kb.convert("'honkan'" + suffix, 10, "romaji");
+    for (const value of [r.reading, ...r.candidates])
+      assert.equal(value.split("'").length, 3);
+  }
+});
+
+test("compose only voiced hiragana, keeping original byte limits", () => {
+  for (const word of ["かいぎしつ", "がっこう", "ぱん", "がざだぢづでどばぱゔ",
+    "ぎぐげござじずぜぞ", "びぶべぼぴぷぺぽ"]) {
+    for (const mode of ["strict", "preserve", "romaji"])
+      assert.deepEqual(kb.convert(word.normalize("NFD"), 10, mode), kb.convert(word, 10, mode));
+  }
+  const prefix = "カ\u3099e\u0301";
+  assert.equal(kb.convert(prefix + "か\u3099", 1, "preserve").reading, prefix + "が");
+  const full = "は\u309a".repeat(16);
+  assert.equal(kb.convert(full, 1, "preserve").reading, "ぱ".repeat(16));
+  assert.throws(() => kb.convert(full + "A", 1, "preserve"), RangeError);
+  assert.equal(kb.convert("xtu".repeat(32)).reading, "っ".repeat(32));
+  assert.throws(() => kb.convert("a".repeat(31) + "jya"), RangeError);
+});
+
 test("invalid request or damaged data", async () => {
   for (const [input, limit] of [
     ["", 1],
@@ -126,6 +163,21 @@ test("REST returns the same candidates without logging requests", async (t) => {
   ])
     assert.equal((await post(body)).status, 400);
   assert.equal((await post("a".repeat(2049))).status, 413);
+  for (const body of [{input: null}, {input: 1}, {input: []}, {input: {}},
+    {input: "a", limit: "3"}, {input: "a", limit: true}, {input: "a", limit: null}])
+    assert.equal((await post(JSON.stringify(body))).status, 400);
+  const json = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "Application/JSON; charset=UTF-8" },
+    body: JSON.stringify({ input: "hashi", limit: 3 }),
+  });
+  assert.equal(json.status, 200);
+  assert.deepEqual(await json.json(), kb.convert("hashi", 3));
+  assert.equal((await fetch(url, { method: "POST", body: "{}" })).status, 415);
+  const get = await fetch(url);
+  assert.equal(get.status, 405);
+  assert.equal(get.headers.get("allow"), "POST");
+  assert.deepEqual(await get.json(), { error: "post_required" });
   assert.equal(log, "");
 });
 

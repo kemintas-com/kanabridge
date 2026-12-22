@@ -1,6 +1,10 @@
 #ifndef KANABRIDGE_H
 #define KANABRIDGE_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Single instance. Serialize calls, and copy output before the next call.
  * Load exactly kb_size() uncompressed bytes into kb_data() once, then
  * call kb_init(). Do not modify this memory while the engine is in use. */
@@ -18,4 +22,8 @@ enum { KB_STRICT, KB_PRESERVE, KB_ROMAJI };
 int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned mode);
 const char *kb_result(unsigned index);
 void kb_clear(void);
+
+#ifdef __cplusplus
+}
+#endif
 #endif

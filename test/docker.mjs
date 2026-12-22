@@ -51,4 +51,15 @@ for (const input of fixed)
   });
 for (const [input, mode] of invalid)
   assert.equal((await post(input, 5, mode)).status, 400);
+const endpoint = "http://localhost:8080/convert";
+const json = await fetch(endpoint, {
+  method: "POST",
+  headers: { "Content-Type": "Application/JSON; charset=UTF-8" },
+  body: JSON.stringify({ input: "kannji" }),
+});
+assert.equal(json.status, 200);
+assert.deepEqual(await json.json(), engine.convert("kannji"));
+const get = await fetch(endpoint);
+assert.equal(get.status, 405);
+assert.equal(get.headers.get("allow"), "POST");
 console.log("Offline REST checks passed");

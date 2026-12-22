@@ -18,8 +18,12 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   }
   if (req.url !== "/convert") return send(404, { error: "not_found" });
-  if (req.method !== "POST") return send(405, { error: "post_required" });
-  if (req.headers["content-type"]?.split(";")[0].trim() !== "application/json")
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return send(405, { error: "post_required" });
+  }
+  const type = req.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+  if (type !== "application/json")
     return send(415, { error: "json_required" });
   try {
     const chunks = [];
