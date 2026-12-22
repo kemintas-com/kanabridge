@@ -14,6 +14,16 @@ int main(void) {
     assert(kb_init() == 0);
     assert(kb_convert("hashi", 5, 3) == 3);
     assert(strcmp(kb_result(2), "箸") == 0);
+    const char decomposed[] = "A-か\u3099っこう";
+    assert(kb_convert_mode(decomposed, sizeof decomposed - 1, 1, KB_PRESERVE) == 1);
+    assert(!strcmp(kb_result(1), "A-学校"));
+    const char quoted[] = "'honkan' 1F";
+    assert(kb_convert_mode(quoted, sizeof quoted - 1, 10, KB_ROMAJI) == 10);
+    assert(!strcmp(kb_result(0), "'ほんかん' 1F"));
+    char full[96];
+    for (int i = 0; i < 96; i += 3) memcpy(full+i, "xtu", 3);
+    assert(kb_convert(full, sizeof full, 1) == 1 && strlen(kb_result(0)) == 96);
+    assert(kb_convert(full, sizeof full - 1, 1) == -1);
     assert(kb_convert("a", 1, 0) < 0 && !kb_result(2)[0]);
     assert(kb_convert("a", 1, 11) < 0);
     assert(kb_convert("a\0a", 3, 1) < 0);

@@ -11,7 +11,7 @@ const messages = {
     romaji: "Type romaji",
     preserve: "Keep letters",
     romajiHelp:
-      "No Japanese keyboard? Type 1kairobi- for 1階ロビー (first-floor lobby). Lowercase letters become Japanese. Capitals stay as typed. Use - after a vowel to stretch the sound.",
+      "Type lowercase romaji, like gennkann for 玄関 (entrance) or gaxtukou for 学校 (school). Capitals stay as typed. Use - after a vowel for a long sound and n' before a vowel or y for ん.",
     preserveHelp:
       "Already have Japanese input? Convert only hiragana. Keep codes like lab-A exactly as typed, including hyphens. Try lab-Aとう for building A.",
     input: "Input",
@@ -36,7 +36,7 @@ const messages = {
       "Load WASM and the dictionary once. Pass romaji for lowercase typing or preserve for codes. Omit the mode for readings without labels or punctuation.",
     control: "Let the user decide",
     controlText:
-      "Render the choices yourself. On Enter insert the selection. On Escape restore the reading. This page shows one composition at a time.",
+      "Click a choice or use ↑ and ↓. Enter commits it and Esc restores the reading. Changing Limit updates the list and keeps committed text.",
     docs: "Read the integration guide ↗",
     notice: "Mozc dictionary notices",
     loading: "Loading · 7.9 MiB",
@@ -60,7 +60,7 @@ const messages = {
     romaji: "ローマ字入力",
     preserve: "英字を保持",
     romajiHelp:
-      "小文字のローマ字を変換し、大文字は残します。母音直後の「-」は長音です。1kairobi-で「1階ロビー」を試せます。",
+      "小文字を変換し、大文字は残します。gennkannで「玄関」、gaxtukouで「学校」。母音直後の「-」は長音、母音やyの前のn'は「ん」です。",
     preserveHelp:
       "ひらがなだけを変換し、英字の大小やハイフンを残します。lab-Aとうで「lab-A棟」を試せます。",
     input: "入力",
@@ -85,7 +85,7 @@ const messages = {
       "WASMと辞書を一度読み込み、小文字を変換するならromaji、英字を残すならpreserveを渡します。読みだけの場合はモードを省略できます。",
     control: "選択と確定を管理する",
     controlText:
-      "候補の表示は呼び出し側が担当します。Enterで本文に挿入、Escで読みに戻します。デモは一度に一つの変換を扱います。",
+      "クリックか↑↓で候補を選び、Enterで確定、Escで読みに戻します。候補数の上限を変えても確定結果は残ります。",
     docs: "組み込みガイドを読む ↗",
     notice: "Mozc辞書のライセンス",
     loading: "読込中 · 7.9 MiB",
@@ -110,6 +110,9 @@ const meanings = {
   かいぎしつ: { 会議室: "meeting room" },
   あめ: { 雨: "rain", 飴: "candy" },
   にほんご: { 日本語: "Japanese language" },
+  げんかん: { 玄関: "entrance" },
+  がっこう: { 学校: "school" },
+  "'ほんかん' 1F": { "'本館' 1F": "main building, first floor" },
 };
 let lang = "en",
   status = "loading",
@@ -120,16 +123,31 @@ let lang = "en",
 const input = $("input");
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const examples = {
-  romaji: ["hashi", "1kairobi-", "dai1kai", "kaigishitsu", "B1chuushajou"],
+  romaji: [
+    "hashi", "1kairobi-", "dai1kai", "kaigishitsu", "B1chuushajou",
+    "gennkann", "gaxtukou", "'honkan' 1F",
+  ],
   preserve: [
     "はし",
     "1かいろびー",
     "だい1かい",
     "lab-Aとう",
     "２０２６ねん12がつ",
+    "げんかん",
+    "がっこう",
+    "'ほんかん' 1F",
   ],
 };
 const t = (key) => messages[lang][key];
+
+function hint() {
+  if (status !== "ready") return status;
+  if (!input.value) return "start";
+  if (!response) return "invalid";
+  if (committed) return "done";
+  if (selected < 0) return "choice";
+  return response.reading === "はし" ? "hashi" : "help";
+}
 
 function render() {
   const result = response?.candidates[selected] ?? response?.reading ?? "";
@@ -149,19 +167,7 @@ function render() {
   $("cancel").disabled = !response || (!committed && selected < 0);
   $("selected").textContent = committed ? "" : result;
   $("commit").firstElementChild.textContent = t(committed ? "done" : "commit");
-  $("hint").textContent = t(
-    status !== "ready"
-      ? status
-      : !input.value
-        ? "start"
-        : !response
-          ? "invalid"
-          : selected < 0
-            ? "choice"
-            : response.reading === "はし"
-              ? "hashi"
-              : "help",
-  );
+  $("hint").textContent = t(hint());
   $("call").textContent =
     kb && input.value
       ? "kb.convert(" +
@@ -193,12 +199,15 @@ function render() {
 
 function choices() {
   $("choices").replaceChildren();
+  const glosses = response && Object.hasOwn(meanings, response.reading)
+    ? meanings[response.reading]
+    : null;
   response?.candidates.forEach((word, i) => {
     const button = document.createElement("button");
     button.lang = "ja";
     button.textContent = word;
     if (word.length > 4) button.className = "long";
-    const meaning = meanings[response.reading]?.[word];
+    const meaning = glosses && Object.hasOwn(glosses, word) && glosses[word];
     if (lang === "en" && meaning) {
       const gloss = document.createElement("span");
       gloss.lang = "en";
@@ -209,15 +218,16 @@ function choices() {
       selected = i;
       committed = "";
       render();
+      input.focus({ preventScroll: true });
     };
     $("choices").append(button);
   });
   render();
 }
 
-function update() {
+function update(keepCommit = false) {
   response = null;
-  committed = "";
+  if (!keepCommit) committed = "";
   if (kb && input.value) {
     try {
       response = kb.convert(input.value, Number($("limit").value), mode());
@@ -225,7 +235,9 @@ function update() {
       if (!(error instanceof RangeError)) throw error;
     }
   }
+  // A smaller list may no longer contain the committed text.
   selected = response ? 0 : -1;
+  if (response && committed) selected = response.candidates.indexOf(committed);
   choices();
 }
 
@@ -262,12 +274,12 @@ $("examples").onclick = (e) => {
     update();
   }
 };
-$("modes").onchange = update;
-$("limit").onchange = update;
+$("modes").onchange = () => update();
+$("limit").onchange = () => update(true);
 input.oninput = (e) => {
   if (!e.isComposing) update();
 };
-input.oncompositionend = update;
+input.oncompositionend = () => update();
 input.onkeydown = (e) => {
   if (e.isComposing || !response) return;
   if (e.key === "Escape") $("cancel").click();

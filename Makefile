@@ -31,4 +31,6 @@ dictionary:
 check: native
 	$(CC) $(CFLAGS) -Isrc test/native.c build/libkanabridge.a -o build/native-test
 	build/native-test
+	$(CXX) -std=c++11 -Wall -Wextra -Werror -Isrc test/link.cpp build/libkanabridge.a -o build/link-test
+	build/link-test
 	node --test test/*.test.mjs

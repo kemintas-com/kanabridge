@@ -68,6 +68,35 @@ static void write_kana(char *out, unsigned k, int katakana) {
     out[2] = (char)(0x80 + (u & 63));
 }
 
+/* Only compose hiragana pairs, before a combining mark could split a
+ * reading. Normalizing the entire label would also change literal bytes. */
+static unsigned compose_hiragana(const Byte *s, unsigned len, char *out) {
+    unsigned used = 0;
+    for (unsigned i = 0; i < len;) {
+        if (len - i >= 6 && s[i+3] == 0xe3 && s[i+4] == 0x82 &&
+            (s[i+5] == 0x99 || s[i+5] == 0x9a)) { /* U+3099 or U+309A */
+            unsigned base = kana(s+i);
+            int semi = s[i+5] == 0x9a;
+            const Byte *row = (const Byte *)(semi ? "はひふへほ" : "かきくけこさしすせそたちつてとはひふへほ");
+            unsigned combined = !semi && base == kana((const Byte *)"う") ? 84 : 0;
+            for (; *row; row += 3)
+                if (base == kana(row)) combined = base + 1 + semi;
+            if (combined) {
+                write_kana(out+used, combined, 0);
+                used += 3;
+                i += 6;
+                continue;
+            }
+        }
+        out[used++] = (char)s[i++];
+    }
+    return used;
+}
+
+static int vowel(Byte c) {
+    return c == 'a' || c == 'i' || c == 'u' || c == 'e' || c == 'o';
+}
+
 static const struct { const char *prefix, *row; } syllables[] = {
     /* Columns a i u e o. A full-width space marks an unsupported syllable. */
     {"","あいうえお"},{"k","かきくけこ"},{"g","がぎぐげご"},
@@ -75,11 +104,13 @@ static const struct { const char *prefix, *row; } syllables[] = {
     {"d","だぢづでど"},{"n","なにぬねの"},{"h","はひふへほ"},
     {"b","ばびぶべぼ"},{"p","ぱぴぷぺぽ"},{"m","まみむめも"},
     {"y","や　ゆ　よ"},{"r","らりるれろ"},{"w","わ　　ゑを"},
-    {"x","ぁぃぅぇぉ"},{"l","ぁぃぅぇぉ"},{"ts","　　つ　　"}
+    {"x","ぁぃぅぇぉ"},{"l","ぁぃぅぇぉ"},{"ts","　　つ　　"},
+    {"xw","ゎ　　　　"},{"lw","ゎ　　　　"},
+    {"xk","ゕ　　ゖ　"},{"lk","ゕ　　ゖ　"}
 };
 
 static int normalize(const Byte *s, unsigned len, Byte *keys) {
-    Byte str[100] = {0};
+    Byte str[MAX_INPUT + 4] = {0}; /* zero padding for lookahead through xtsu */
     if (!s || !len || len > MAX_INPUT) return -1;
     for (unsigned i = 0; i < len; i++) {
         if (!s[i]) return -1;
@@ -101,6 +132,12 @@ static int normalize(const Byte *s, unsigned len, Byte *keys) {
             i++;
             continue;
         }
+        if ((*p == 'x' || *p == 'l') && p[1] == 't' &&
+            (p[2] == 'u' || (p[2] == 's' && p[3] == 'u'))) {
+            keys[n++] = 35; /* small tsu */
+            i += p[2] == 'u' ? 3 : 4;
+            continue;
+        }
         unsigned j = 0, v = 0;
         while (j < 3) {
             for (v = 0; v < 5 && p[j] != "aiueo"[v]; v++) {}
@@ -109,7 +146,11 @@ static int normalize(const Byte *s, unsigned len, Byte *keys) {
         }
         if (*p == 'n' && j != 1 && p[1] != 'y') {
             keys[n++] = 83;
-            i += (p[1] == '\'' || (p[1] == 'n' && !p[2])) ? 2 : 1;
+            /* Leave the second n for na/nya in annai/shinnyou. Before
+             * another consonant (including a third n), nn is one ん. */
+            i++;
+            if (p[1] == 'n' && !vowel(p[2]) && p[2] != 'y') i++;
+            if (str[i] == '\'') i++;
             continue;
         }
         if (j && *p >= 'a' && *p <= 'z' && (*p == p[1] ||
@@ -121,11 +162,11 @@ static int normalize(const Byte *s, unsigned len, Byte *keys) {
         if (j == 3) return -1;
         unsigned k = 0, small = 0;
         if ((j == 2 && (p[0] == 's' || p[0] == 'c') && p[1] == 'h') ||
-            (j == 1 && *p == 'j')) {
+            (*p == 'j' && (j == 1 || (j == 2 && p[1] == 'y')))) {
             k = *p == 's' ? 23 : *p == 'c' ? 33 : 24;
             small = (Byte[]){67,0,69,7,71}[v];
-        } else if (j == 1 && *p == 'f') {
-            k = 53;
+        } else if (j == 1 && (*p == 'f' || *p == 'v')) {
+            k = *p == 'f' ? 53 : 84;
             small = (Byte[]){1,3,0,7,9}[v];
         } else {
             int glide = j == 2 && p[1] == 'y';
@@ -300,9 +341,10 @@ static unsigned reading_span(const Byte *s, unsigned len, unsigned mode) {
         Byte c = s[i], prev = i ? s[i-1] : 0;
         /* Consume a hyphen only immediately after a romaji vowel.
            A second hyphen, or one after kana, is literal punctuation. */
-        if ((c >= 'a' && c <= 'z') || (c == '\'' && prev == 'n') ||
-            (c == '-' && (prev == 'a' || prev == 'i' || prev == 'u' ||
-                          prev == 'e' || prev == 'o'))) i++;
+        /* A final quote after n is punctuation, as in 'honkan'. */
+        if ((c >= 'a' && c <= 'z') ||
+            (c == '\'' && prev == 'n' && i+1 < len && (vowel(s[i+1]) || s[i+1] == 'y')) ||
+            (c == '-' && vowel(prev))) i++;
         else break;
     }
     return i;
@@ -331,6 +373,9 @@ int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned
     if (!ready || !limit || limit > LIMIT || mode > KB_ROMAJI ||
         !s || !length || length > MAX_INPUT || !valid_text(s, length)) return -1;
 
+    char composed[MAX_INPUT];
+    length = compose_hiragana(s, length, composed);
+    s = (const Byte *)composed;
     Choices prefixes, words, next;
     prefixes.count = 1;
     prefixes.paths[0] = (Path){0};
@@ -342,10 +387,10 @@ int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned
             /* Every non-ASCII reading begins at a UTF-8 lead byte. */
             unsigned start = pos++;
             while (pos < length && !reading_span(s+pos, length-pos, mode)) pos++;
-            for (unsigned j = start; j < pos; j++) reading[used++] = input[j];
+            for (unsigned j = start; j < pos; j++) reading[used++] = composed[j];
             for (int i = 0; i < prefixes.count; i++) {
                 Path *path = &prefixes.paths[i];
-                for (unsigned j = start; j < pos; j++) path->text[path->length++] = input[j];
+                for (unsigned j = start; j < pos; j++) path->text[path->length++] = composed[j];
                 path->text[path->length] = 0;
             }
             continue;
