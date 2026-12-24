@@ -8,11 +8,7 @@ Type `hashi` without a Japanese keyboard. The reading `はし` can mean `橋` (b
 
 ## Browser / ブラウザ
 
-### English
-
 Download the release archive or clone the tag. Serve `docs/` as static files over HTTP. Open the address printed by Python. For your own app, copy `kanabridge.mjs`, `kanabridge.wasm`, `lexicon.bin` and both license files from that folder. Keep the files together, serve modules as JavaScript and serve the dictionary as raw bytes. Use a modern browser with WebAssembly and DecompressionStream.
-
-### 日本語
 
 リリースのアーカイブを展開するか、タグを指定して取得します。`docs/`をHTTP配信し、Pythonが表示するアドレスを開きます。自分のアプリには同じフォルダーから`kanabridge.mjs`、`kanabridge.wasm`、`lexicon.bin`と両ライセンスをまとめてコピーします。モジュールはJavaScriptとして、辞書はバイナリのまま配信します。WebAssemblyとDecompressionStreamに対応するブラウザを使用してください。
 
@@ -33,8 +29,6 @@ kb.convert("かいぎしつ", 1);   // same result
 
 ### Mixed labels / 混在入力
 
-#### English
-
 Choose how to handle Latin letters before converting a short label. Try switching modes with the same input in the playground. It starts in **Type romaji** so you can type without a Japanese keyboard.
 
 - **Keep letters** (`preserve`) converts hiragana. Use it when your editor already produces kana or when letters are codes. Both cases and every ASCII hyphen stay intact.
@@ -42,8 +36,6 @@ Choose how to handle Latin letters before converting a short label. Try switchin
 - **Default API** (`strict`, or omit the mode) accepts readings only, with case-insensitive romaji as before. The two mixed modes are opt-in additions in v0.2.0.
 
 Both mixed modes retain digits of either width, spaces, punctuation, kanji and katakana in the reading and every candidate. The mark `ー` can continue a reading. Literal-only input returns one unchanged candidate. A number favors counters, while an ordinal prefix such as `第` can change their order. Check the alternatives before committing.
-
-#### 日本語
 
 短い名称を変換するときは、英字の扱いを選びます。デモでは同じ入力のまま切り替えて比較できます。日本語キーボードがなくても試せるように、デモの初期選択は「ローマ字入力」です。
 
@@ -175,13 +167,9 @@ curl -H 'Content-Type: application/json' -d '{"input":"1kairobi-","limit":1,"mod
 
 ## Scope and privacy / 対応範囲とプライバシー
 
-### English
-
 The browser downloads the dictionary (7.85 MiB) and WASM once per initialization. Linear memory is about 24 MiB per instance, excluding the browser and decompressor. After loading, the open page works offline. A fresh offline launch needs a local copy. The demo never sends input. REST sends input to your host. The engine and server keep no learning history or input logs. Check proxy logging separately.
 
 This is a compact converter for short readings. It supports common Hepburn and Japanese keyboard spellings, doubled consonants, `n'` before vowels and `-` for long vowels. Use a mixed mode for punctuation and codes. Rare words and names may be missing. Ranked phrases use a bounded beam search over word costs and adjacent part-of-speech costs. Results differ from the full Mozc IME. The caller can always keep the original reading.
-
-### 日本語
 
 ブラウザは初期化ごとに辞書（7.85MiB）とWASMを読み込みます。線形メモリは1インスタンス約24MiBで、ブラウザと展開処理は別です。読み込み済みのページはオフラインで使えます。通信なしで新規起動するにはローカルコピーが必要です。デモは入力を送信しません。RESTは自分のホストに入力を送ります。エンジンとサーバーは学習履歴や入力ログを保存しません。プロキシのログ設定は別途確認してください。
 
