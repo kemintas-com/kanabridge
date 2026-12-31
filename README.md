@@ -1,6 +1,6 @@
 # KanaBridge
 
-[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.3.0)
+[Try the playground / デモを試す](https://kemintas-com.github.io/kanabridge/) · [Download / ダウンロード](https://github.com/kemintas-com/kanabridge/releases/tag/v0.3.1)
 
 Type `hashi` without a Japanese keyboard. The reading `はし` can mean `橋` (bridge), `箸` (chopsticks) or `端` (edge). KanaBridge returns ranked spellings. Your editor decides which one to insert.
 
@@ -8,15 +8,27 @@ Type `hashi` without a Japanese keyboard. The reading `はし` can mean `橋` (b
 
 ## Browser / ブラウザ
 
-Download the release archive or clone the tag. Serve `docs/` as static files over HTTP. Open the address printed by Python. For your own app, copy `kanabridge.mjs`, `kanabridge.wasm`, `lexicon.bin` and both license files from that folder. Keep the files together, serve modules as JavaScript and serve the dictionary as raw bytes. Use a modern browser with WebAssembly and DecompressionStream.
+Use a browser with WebAssembly and DecompressionStream. Serve the files over HTTP and open the address printed by Python.
 
-リリースのアーカイブを展開するか、タグを指定して取得します。`docs/`をHTTP配信し、Pythonが表示するアドレスを開きます。自分のアプリには同じフォルダーから`kanabridge.mjs`、`kanabridge.wasm`、`lexicon.bin`と両ライセンスをまとめてコピーします。モジュールはJavaScriptとして、辞書はバイナリのまま配信します。WebAssemblyとDecompressionStreamに対応するブラウザを使用してください。
+- **Browser ZIP** — Extract the archive and serve the `kanabridge-browser/` directory.
+- **Source** — Download the source archive or clone the tag and serve `docs/` as shown below.
+
+WebAssemblyとDecompressionStreamに対応したブラウザを使います。ファイルをHTTPで配信し、Pythonが表示するアドレスを開きます。
+
+- **ブラウザ版ZIP** — 展開した`kanabridge-browser/`を配信します。
+- **ソース版** — ソースアーカイブを展開するかタグを指定して取得し、次の例のように`docs/`を配信します。
 
 ```sh
-git clone --branch v0.3.0 https://github.com/kemintas-com/kanabridge.git
+git clone --branch v0.3.1 https://github.com/kemintas-com/kanabridge.git
 cd kanabridge
 python3 -m http.server --bind localhost --directory docs 8000
 ```
+
+### First conversion / 最初の変換
+
+For your app, copy `kanabridge.mjs`, `kanabridge.wasm`, `lexicon.bin` and both license files together. Serve modules as JavaScript and the dictionary as raw bytes.
+
+アプリには`kanabridge.mjs`、`kanabridge.wasm`、`lexicon.bin`と両ライセンスをまとめてコピーします。モジュールはJavaScriptとして、辞書はバイナリのまま配信します。
 
 ```js
 import { createKanaBridge } from "./kanabridge.mjs";
@@ -61,7 +73,7 @@ kb.convert("lab-Aとう", 1, "preserve"); // { reading: "lab-Aとう", candidate
 | `かいぎしつ（ひがし）` | preserve | 会議室（東） |
 | `２０２６ねん12がつ` | preserve | ２０２６年12月 |
 
-### Reading rules in v0.3.0 / v0.3.0の読み方
+### Reading rules in v0.3.1 / v0.3.1の読み方
 
 The API signatures, mode defaults and dictionary are unchanged. This minor release changes some readings. Before a consonant or at the end, `nn` gives one ん. Before a vowel or `y`, the second n starts the next syllable. In `romaji`, only an apostrophe after n and before a lowercase vowel or y separates syllables. A closing quote stays in the label.
 

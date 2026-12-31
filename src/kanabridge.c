@@ -31,6 +31,8 @@ int kb_init(void) {
         crc = (crc >> 8) ^ table[(crc ^ dictionary[i]) & 255];
     if (~crc != KB_CRC) return -1;
 
+    /* Skip the license and connection matrix. Each zero-terminated key
+       is followed by a count and that many variable-length entries. */
     unsigned pos = KB_START + KB_POS * KB_POS;
     for (unsigned i = 0; i < KB_KEYS; i++) {
         offsets[i] = pos;
@@ -41,7 +43,10 @@ int kb_init(void) {
         unsigned count = dictionary[pos + 1];
         pos += 2;
         while (count--) {
-            if (pos + 7 > KB_BYTES || pair(dictionary + pos + 2) >= KB_POS ||
+            /* tools/dictionary.py packs three little-endian 16-bit fields
+               (cost, left ID, right ID), then a byte count and UTF-8 text. */
+            if (pos + 7 > KB_BYTES ||
+                pair(dictionary + pos + 2) >= KB_POS ||
                 pair(dictionary + pos + 4) >= KB_POS) return -1;
             /* Bound every possible expansion, including many short words.
                WIDTH also reserves space for all literal input bytes. */
@@ -221,6 +226,8 @@ static int same(const char *a, const char *b) {
 static void append(Choices *dest, const Path *prev, unsigned cost,
                    unsigned right, const Byte *word, unsigned bytes) {
     if (prev->length + bytes >= WIDTH) return;
+    /* Retain insertion order on ties. Once full, the beam drops the
+       last path, so changing this comparison also changes candidate order. */
     int slot = dest->count;
     while (slot && dest->paths[slot - 1].cost > cost) slot--;
     if (slot == BEAM) return;
@@ -268,6 +275,8 @@ static unsigned initial_link(enum Context context, unsigned left, const Byte *wo
 
 static void segment(const Byte *keys, int n, enum Context context,
                     char *reading, Choices *out) {
+    /* states[i] holds paths covering the first i reading keys. A word
+       spanning [i, j) extends those paths into states[j]. */
     Choices states[MAX_KANA + 1];
     for (int i = 0; i <= n; i++) states[i].count = 0;
     states[0].count = 1;
@@ -284,10 +293,15 @@ static void segment(const Byte *keys, int n, enum Context context,
                 unsigned left = pair(entry+2), right = pair(entry+4);
                 for (int a = 0; a < states[i].count; a++) {
                     const Path *prev = &states[i].paths[a];
-                    unsigned link = i ? dictionary[KB_START + prev->right*KB_POS + left] * 64u
-                                      : initial_link(context, left, entry+7, entry[6]);
+                    /* Rows use the previous right ID, columns the next left ID.
+                       Restore the matrix cost from units of 64 before adding it. */
+                    unsigned link = i
+                        ? dictionary[KB_START + prev->right * KB_POS + left] * 64u
+                        : initial_link(context, left, entry + 7, entry[6]);
                     unsigned cost = prev->cost + pair(entry) + link;
-                    append(&states[j], prev, cost, j == n ? 0 : right, entry+7, entry[6]);
+                    /* At the end no word follows, so equal surfaces can merge. */
+                    append(&states[j], prev, cost, j == n ? 0 : right,
+                           entry + 7, entry[6]);
                 }
                 entry += 7 + entry[6];
             }
@@ -371,7 +385,8 @@ int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned
     kb_clear();
     const Byte *s = (const Byte *)input;
     if (!ready || !limit || limit > LIMIT || mode > KB_ROMAJI ||
-        !s || !length || length > MAX_INPUT || !valid_text(s, length)) return -1;
+        !s || !length || length > MAX_INPUT || !valid_text(s, length))
+        return -1;
 
     char composed[MAX_INPUT];
     length = compose_hiragana(s, length, composed);
@@ -379,6 +394,8 @@ int kb_convert_mode(const char *input, unsigned length, unsigned limit, unsigned
     Choices prefixes, words, next;
     prefixes.count = 1;
     prefixes.paths[0] = (Path){0};
+    /* total counts normalized kana across all spans. used counts UTF-8
+       bytes in the reading, including literal text between spans. */
     unsigned total = 0, used = 0;
     char reading[WIDTH];
     for (unsigned pos = 0; pos < length;) {

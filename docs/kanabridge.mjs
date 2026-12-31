@@ -49,10 +49,12 @@ export async function createKanaBridge({
       limit > 10
     )
       throw new RangeError("Invalid request");
+    // The native input buffer holds 96 bytes. A short JS string can still overflow it.
     const bytes = encoder.encode(input);
     if (bytes.length > 96) throw new RangeError("Input too long");
     try {
       inputBuffer.set(bytes);
+      // Keep these numbers aligned with the mode enum in kanabridge.h.
       const count = kb.kb_convert_mode(
         kb.kb_input(),
         bytes.length,
@@ -60,6 +62,7 @@ export async function createKanaBridge({
         mode === "strict" ? 0 : mode === "preserve" ? 1 : 2,
       );
       if (count < 0) throw new RangeError("Invalid reading");
+      // Decode into independent strings before the finally block clears the shared buffers.
       return {
         reading: result(0),
         candidates: Array.from({ length: count }, (_, i) => result(i + 1)),
