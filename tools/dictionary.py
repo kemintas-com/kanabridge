@@ -51,7 +51,11 @@ for index in range(10):
 data = bytearray(license_text + b'\0' + matrix)
 count = 0
 for key, entries in sorted(rows.items()):
-    best = sorted(entries, key=lambda e: e[0] + matrix[e[1]] * 64)[:24]
+    # Rank from the first matrix row (previous right ID zero).
+    # The native reader expects the same cost scale and record layout.
+    best = sorted(
+        entries, key=lambda e: e[0] + matrix[e[1]] * 64
+    )[:24]
     data.extend(key + bytes([0, len(best)]))
     for cost, left, right, value in best:
         data.extend(struct.pack('<HHHB', cost, left, right, len(value)) + value)
